@@ -69,7 +69,7 @@
   若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
-  公告或公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
+  公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
   （2026-11 上旬至中旬的獨立核查）一致，無變化。
   2026-11-25 第六輪覆核：11 月窗口剩最後五天，中英文檢索仍僅見
   2026-09-22 雲棲預告原文的轉載，無發布公告或權重；Wan 3.x API-only
@@ -460,7 +460,7 @@
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
   2026-11-25 補查同清單，新增觀察 **joint audio-video reward** 線：**VA-Judger**
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
-  分分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
+  分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
   授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
@@ -479,7 +479,7 @@
   LoRA 後訓練驗證其 reward 可提升生成品質，惟 policy 實驗用 LTX-2（紅線模型）——
   僅取 reward 方法論參考，不碰其權重與輸出。同清單再補 **Omni-Judge**（2026，
   以 omni-modal LLM 做 text-conditioned A/V 生成的 CoT judge，覆蓋感知品質與
-  跨模態對齊維度），同列觀察，授列觀察，授權／權重未核實。另記上游營運訊號：
+  跨模態對齊維度），同列觀察，授權／權重未核實。另記上游營運訊號：
   Wan2.2-Animate 官方 HF Space 已 401 下線（2026-11-16 確認；ModelScope Studio
   與社群 ZeroGPU Space 仍在）——M6a 走自架權重路線，不受影響。
   Wan-Animate-2 repo id／Wan 3.x API-only／Qwen-Image 紅線三項本輪覆核無變化。
@@ -535,7 +535,7 @@
   reward-hacking ablation——單維優化各自出現特徵性崩壞、純感知項導致
   靜態塌陷（3.3 vs SFT 4.10），結論是 MLLM 高層判決必須配低層感知／
   光流約束。對 M6a 唇形＋表情 reward 組合與防 hacking 設計是直接參考；
-  授授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
+  授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
@@ -639,7 +639,7 @@
   新增一筆觀察 **World-R1**（Microsoft Research＋浙江大學，
   arXiv 2604.24764，marktechpost 2026-05-01——Flow-GRPO＋
   3D-aware rewards：以預訓練 3D 基礎模型衍生獎勵＋VLM critic
-  post-train Wan 2.1，不動架構、推論成本不成本不變，釋出 World-R1-Small
+  post-train Wan 2.1，不動架構、推論成本不變，釋出 World-R1-Small
   （Wan2.1-T2V-1.3B）／World-R1-Large（Wan2.1-T2V-14B）雙變體；
   與 Wan-R1 互補——一個治 reasoning、一個治 3D geometric
   consistency，對 Film 線長鏡頭一致性是方法參考；授權／程式碼
@@ -716,7 +716,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -986,7 +986,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1156,7 +1156,7 @@
   11-10／I2V 頁 10-30）：T2V #22（1040±12／8,762）／I2V #30
   （967±15／4,818）——**Preview 遠弱於 flagship 首次量化
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
-  骨幹 Wan 2.2 不不變，僅列 M2 joint-AV 架構參考（文件層核查，
+  骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
 
 ## 發布策略
