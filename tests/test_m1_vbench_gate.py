@@ -200,3 +200,14 @@ def test_cli_reads_results_file_when_evaluate_returns_none(monkeypatch, capsys, 
     assert summary["six_dim_mean"] == 0.8
     assert summary["videos"] == 2
     assert "VBENCH_SUMMARY" in out
+
+
+def test_allow_vbench_checkpoint_globals_registers_ordereddict():
+    import collections
+    import typing
+    seen = []
+    torch = types.SimpleNamespace(
+        serialization=types.SimpleNamespace(add_safe_globals=seen.extend))
+    rv.allow_vbench_checkpoint_globals(torch)
+    assert typing.OrderedDict in seen and collections.OrderedDict in seen
+    rv.allow_vbench_checkpoint_globals(types.SimpleNamespace())  # old torch: no-op

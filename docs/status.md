@@ -12,7 +12,7 @@ Last updated: 2026-11-27. This file is the single entry point for any agent
 | M1 inference + eval harness | landed; VBench tolerance gate (`run_vbench.py`) pure-function + CLI CPU tests (fake-vbench injection); `gen_eval_set.py` probe_ok + resume skip/regenerate CPU tests (fake mux/pipeline injection); `inference/pipeline.py` one-shot CLI contract CPU tests (T2V/I2V branch wiring / `--seconds` frame snapping / offload+seed pass-through / argparse rejection / generation failure keeps exit non-zero without muxing, fake t2v/i2v module injection); `model/dit.py` Wan-backbone thin wrapper contract CPU tests (repo-id constants / BackboneConfig defaults incl. bf16 + MoE expert boundary 0.875 / lazy pipeline / Wan generate call conventions incl. 8n+1 frames and no_grad, fake diffusers injection) | **full 50-prompt generation run PASSED** (A40 2026-11-26, 50/50 probe-valid MP4s, mean 842 s/clip with CPU offload; see below); VBench ±0.02 gate **not run** |
 | P1a VideoReward + LoRA-DPO | landed; full preflight-gate chain: `check_scores.py` → `make_pref_pairs.py` fail-fast, `check_pairs.py` → `encode_pairs.py` fail-fast, `check_pair_latents.py` → `train_dpo.py` fail-fast; retry budgets + `pairs_stats.py` / `scores_stats.py` profilers; runbook §2 command chain wired (three gates + profilers in-chain); `gen_candidates.py` + `encode_pairs.py` + `score_eval_set.py` + `make_pref_pairs.py` + `train_dpo.py` CLI contract CPU tests (resume lazy-load tripwires / preflight refuse / flag pass-through / failure-keeps-exit-0, fake torch+diffusers injection; `score_eval_set.py --no-resume` duplicate-row regression fixed; `make_pref_pairs.py` margin / max-per-prompt / reward-filter pass-through on binary-exact scores; `train_dpo.py` preflight fails fast before the backbone import) | **not run** |
 | P1b data engine | landed: `build_av_manifest.py` → `encode_texts.py` / `encode_av_latents.py` (retry budgets on all three caches) → joint latent loader (explicit `skipped_*_row` drop reasons) → joint training runner + runbook §5; joint-cache preflight gate `check_joint_latents.py` wired into runbook §5.1/§5.2 (fails before any GPU burn on dropped rows or corrupt/non-finite `.pt`); cache profiler `joint_latents_stats.py` (shape mix / caption sharing / index coverage / join view — the read-before-GPU counterpart of the gate); `encode_texts.py` CLI contract CPU tests (resume lazy-load tripwires / exit-code contract, fake transformers/torch injection); `train_joint_av.py` `_real` CLI wiring CPU tests (arg gating / YAML config / frozen-Wan construction / joint-cache loader / RunnerConfig mapping, fake GPU/IO edges only); `check_av_manifest.py` manifest-gate CLI contract CPU tests (exit codes / indent-2 summary / `--show-errors` visibility / forbidden-source red line); gate-vs-profiler cross-consistency CPU tests (one manifest pair through both `check_joint_latents.py` and `joint_latents_stats.py`, count equalities + documented divergences locked); raw-manifest gate-vs-profiler cross-consistency CPU tests (`check_av_manifest.py` gate x `manifest_stats.py` profiler over one shared manifest: total accounting invariant, documented divergences pinned -- non-dict JSON line = schema error to the gate but bad_json_line to the profiler, forbidden+schema-defect row = schema to the gate but still red-line-counted by the profiler; clean-manifest source distributions exactly equal; profiler still exits 0 on gate-rejected manifests) | **not run** (issue #4 open) |
-| M2 audio DiT + joint A/V trainer | CPU trainer, DAC codec, external Wan adapter, internal Wan block bridges, bridge LoRA warmup, joint training runner, AV manifest data pipeline, **CFG text-conditioning dropout** (audio-stream null-condition training, default 0.0 off), **`norm_video_kv` bridge-input norm** (parameter-free per-token LayerNorm on the v2a K/V for `wan_blocks` bridges; fail-closed adapter guard; default off keeps the latent-grid path bit-identical) | **external latent-bridge real-weight contract smoke PASSED** (RTX 4090 2026-11-24; full runbook re-run on A40 2026-11-25, see below); **internal `wan_blocks` + LoRA real-weight smoke ran 2026-11-26** (commit `2e16595`, issue #4): contract PASSED (100,352 trainable, 8 grad/4 updated, Wan frozen, peak 9.54 GiB) with a loss-scale red flag — audio loss 79.0 / grad norm 94.0 (~40x external) from un-normalised Wan block hidden states feeding the v2a K/V; CPU-side fix landed (`b5321003`..`d455e3dc`); **GPU re-run pending, bridge-warmup blocked until the red flag clears** |
+| M2 audio DiT + joint A/V trainer | CPU trainer, DAC codec, external Wan adapter, internal Wan block bridges, bridge LoRA warmup, joint training runner, AV manifest data pipeline, **CFG text-conditioning dropout** (audio-stream null-condition training, default 0.0 off), **`norm_video_kv` bridge-input norm** (parameter-free per-token LayerNorm on the v2a K/V for `wan_blocks` bridges; fail-closed adapter guard; default off keeps the latent-grid path bit-identical) | **external latent-bridge real-weight contract smoke PASSED** (RTX 4090 2026-11-24; full runbook re-run on A40 2026-11-25, see below); **internal `wan_blocks` + LoRA real-weight smoke ran 2026-11-26** (commit `2e16595`, issue #4): contract PASSED (100,352 trainable, 8 grad/4 updated, Wan frozen, peak 9.54 GiB) with a loss-scale red flag — audio loss 79.0 / grad norm 94.0 (~40x external) from un-normalised Wan block hidden states feeding the v2a K/V; CPU-side fix landed (`b5321003`..`d455e3dc`); **GPU re-run 2026-11-28 PASSED, red flag cleared** (audio loss 2.55 / grad norm 0.70, see below); bridge-warmup unblocked |
 | M4 distribution layer | **HLS fMP4/CMAF packager** (`package_hls.py`: 2160p AV1 → 1080p HEVC Safari fallback → 720p/480p H.264 ladder, per-rung ffprobe gates) + **DASH manifest.mpd over the same segments** (`package_dash.py`, zero re-encode); HDR10/HLG 10-bit HEVC/AV1 mux landed | n/a (CPU-verified packaging) |
 | M6 avatar real-time | IdentityBank / IdentityEncoder / AudioDrive / StreamConfig skeleton contract CPU tests (register-swap identity roundtrip / output shape+dtype / token count follows the video frame grid / stream session deque wiring from config; M6b/M6c channels pinned to their documented NotImplementedError) | — |
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
@@ -28,6 +28,21 @@ syntax / header contract / wiring coverage) and docs-structure tests
 (`docs/*.md` existence / no conflict markers / per-table pipe-count
 consistency / balanced code fences / session-state header schema /
 SAVE-protocol headings).
+
+## RunPod run 2026-11-28 (A40): issue #4 re-run + VBench attempt
+
+| Item | Value |
+|---|---|
+| Pod | `3b5n3q5p1ifl2q`, secure, CA-MTL-1, A40, $0.59/hr; 07:00 → ~07:12 UTC, **self-deleted** (`THEAMA_SELF_TERMINATE=1`). Two short fetch pods (`w6koagysk3tjy8`, `4rd7h8o9r98ejk`) to read the volume, both deleted. Total ≈ **$0.18** |
+| Command | `THEAMA_SELF_TERMINATE=1 bash scripts/runpod_issue4_vbench.sh /workspace 3` (PR #7 branch, `51a082b`) |
+| Markers | `M2_INTERNAL_NORM_OK`, `VBENCH_FAILED`, `QUEUE_DONE` |
+| Issue #4 (`norm_video_kv`) | exit 0; loss **4.625** (audio **2.547**, video 2.078), grad norm **0.699** (was 79.0 / 94.0), 100,352 trainable, max delta 1.01e-4, Wan frozen, peak 9.54 GiB → **red flag cleared** |
+| VBench | subject/background consistency ran 50/50, then crashed in `motion_smoothness` loading the AMT-S ckpt: torch ≥2.6 `torch.load(weights_only=True)` rejects `typing.OrderedDict`. No scores written. Fix: `run_vbench.py` now allow-lists `typing/collections.OrderedDict` via `torch.serialization.add_safe_globals` |
+| Local results | `C:\Users\chien\aios\theama\results\runpod\issue4-vbench\` on trinity (`queue_run.log`, `fetch_bundle.tgz` + extracted `bundle/`, `run-summary.md`; not committed) |
+
+Lessons: a custom pod start command that replaces `/start.sh` leaves no sshd;
+SSH from trinity is rejected by RunPod; trinity's auto mode blocks a public
+`http.server` fetch pod unless Tony types the exact request in the thread.
 
 ## RunPod run 2026-11-26/27 (A40): full 50-prompt M1 generation
 
@@ -207,7 +222,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    `wan_blocks` GPU acceptance remains open in step 4.
 2. **M1 GPU acceptance** on TI2V-5B — full 50-prompt generation **PASSED**
    2026-11-26 (50/50 probe-valid, 842 s/clip; see the run section above).
-   Remaining: `scripts/run_vbench.py` on those 50 clips for the ±0.02 quality
+   Remaining: VBench baseline on those 50 clips (first attempt 2026-11-28
+   crashed in `motion_smoothness` on torch ≥2.6 `weights_only`; fixed in
+   `run_vbench.py`, re-run with `scripts/runpod_issue4_vbench.sh`). TI2V-5B has
+   no reference score, so this records our own baseline, not a ±0.02
    gate (clips are on trinity and in `/workspace/pub/m1_out_50.tgz`). Run any
    long pod job with `THEAMA_SELF_TERMINATE=1`. Same save / verify /
    delete-pod / keep-volume procedure as `CLAUDE.md`.
@@ -218,17 +236,11 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    against the real model first. Each stage is now fail-fast gated
    (`check_scores.py` / `check_pairs.py` / `check_pair_latents.py`); a bad
    manifest aborts before any GPU burn instead of crashing mid-loop.
-4. **M2 internal integration**: the real-weight `wan_blocks` + LoRA smoke ran
-   2026-11-26 (issue #4): contract PASSED but flagged a loss-scale red flag
-   (audio loss 79.0 / grad norm 94.0, ~40x the external run) traced to raw
-   Wan block hidden states feeding the v2a cross-attention K/V. The CPU-side
-   fix (`norm_video_kv`, commits `b5321003`..`d455e3dc`) is landed and
-   `run_wan_smoke` auto-enables it for `--bridge-location wan_blocks`. **Next
-   GPU step: re-run the same smoke command at HEAD >= `d455e3dc` (no CLI
-   change); the red flag clears if audio loss / grad norm return to
-   single-digit, external-path scale. Bridge-warmup training stays blocked
-   until that re-run passes.** Then connect the AV manifest pipeline to real
-   licensed data and run the bridge-warmup training run.
+4. **M2 internal integration**: real-weight `wan_blocks` + LoRA smoke with
+   `norm_video_kv` **PASSED** 2026-11-28 (issue #4): audio loss 2.55 / grad
+   norm 0.70, down from 79.0 / 94.0, so the red flag is cleared and
+   bridge-warmup training is unblocked. Next: connect the AV manifest pipeline
+   to real licensed data and run the bridge-warmup training run.
    Acceptance target: AV-sync < 40 ms (not measurable with random
    conditioning; stays open for the trained run).
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.

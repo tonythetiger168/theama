@@ -76,6 +76,22 @@ def dimension_scores(eval_results: object) -> dict[str, float]:
     return scores
 
 
+def allow_vbench_checkpoint_globals(torch_mod) -> None:
+    """Let torch>=2.6 `torch.load(weights_only=True)` read VBench 0.1.5 ckpts.
+
+    VBench's AMT-S checkpoint (motion_smoothness) pickles `typing.OrderedDict`,
+    which the weights-only unpickler rejects by default. Allow-list just the
+    OrderedDict types instead of switching to weights_only=False.
+    """
+    import collections
+    import typing
+
+    serialization = getattr(torch_mod, "serialization", None)
+    add = getattr(serialization, "add_safe_globals", None)
+    if add is not None:  # torch < 2.4 has no allow-list (and no weights_only default)
+        add([typing.OrderedDict, collections.OrderedDict])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--videos", required=True, help="dir of generated MP4s")
@@ -99,6 +115,8 @@ def main() -> int:
     except ImportError:
         print("vbench not installed: pip install vbench", file=sys.stderr)
         return 2
+
+    allow_vbench_checkpoint_globals(torch)
 
     videos = sorted(Path(args.videos).glob("*.mp4"))
     if not videos:
