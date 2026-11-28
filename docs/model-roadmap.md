@@ -479,7 +479,7 @@
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
   授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
-  modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
+  modality-anchored 解耦擴散 RL——rollout 錨定定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
   Inference-Time Scaling**（2026，多 verifier Best-of-N + 演化搜尋，Adaptive
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
@@ -554,7 +554,7 @@
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
-  專案記憶 mount 本輪仍不可用，維持 docs-only。
+  專案記憶 mount 本本輪仍不可用，維持 docs-only。
   2026-11-25 第八輪：**VA-Judger repo 狀態更新**——GitHub
   `ShareLab-SII/VA-Judger` 自 2026-08-20 起已釋出 project page、論文、
   基礎程式碼、**checkpoints 與 VA-Judger-Bench**（SFT 訓練程式碼與
@@ -731,7 +731,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
