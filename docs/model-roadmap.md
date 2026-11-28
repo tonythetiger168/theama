@@ -492,7 +492,7 @@
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
   分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
-  授授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
+  授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
   modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
@@ -509,7 +509,7 @@
   LoRA 後訓練驗證其 reward 可提升生成品質，惟 policy 實驗用 LTX-2（紅線模型）——
   僅取 reward 方法論參考，不碰其權重與輸出。同清單再補 **Omni-Judge**（2026，
   以 omni-modal LLM 做 text-conditioned A/V 生成的 CoT judge，覆蓋感知品質與
-  跨模態對齊維度），同列觀察，授權／權重未核實。另記上游營運訊號：
+  跨模態對齊維度），同列觀察，授觀察，授權／權重未核實。另記上游營運訊號：
   Wan2.2-Animate 官方 HF Space 已 401 下線（2026-11-16 確認；ModelScope Studio
   與社群 ZeroGPU Space 仍在）——M6a 走自架權重路線，不受影響。
   Wan-Animate-2 repo id／Wan 3.x API-only／Qwen-Image 紅線三項本輪覆核無變化。
@@ -746,7 +746,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
