@@ -66,7 +66,7 @@
   （長時一致性、精準掌控人物／場景／鏡頭、導演級敘事理解）；名稱未公布
   （Wan 3.5／Wan 4 皆外界猜測），是否開權重未知。截至本輪檢索仍未見發布
   （2026-11-09 第三方核查 Model Studio 新模型列表與 Wan-AI HF 均無新模型）。
-  若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
+  若最終開權重且授權相容，列為骨幹再評估觸發觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
   公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
@@ -358,7 +358,7 @@
   無權重無 model card）；2.1／2.1-Turbo 研究授權紅線不變、
   2512 仍唯一 Apache-2.0 商用線。M7a 選型不變。
   2026-11-27 第二十二輪：四項覆核無變化——releasebot
-  2026-11-18 頁 Qwen feed 仍無 image 線新貨（頁首
+  2026-11-18 頁 Qwen feed 仍無 image 線新線新貨（頁首
   Qwen3.8-Max 屬文本旗艦線；「Qwen-Image-3.0」條目仍
   2026-06-21 舊發布 hosted-only、無權重無 model card）；
   QwenLM org 最新 pushed repos 全為 code／工具線
@@ -475,7 +475,7 @@
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
   2026-11-25 補查同清單，新增觀察 **joint audio-video reward** 線：**VA-Judger**
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
-  分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
+  分分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
   授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
@@ -487,7 +487,7 @@
   有開源 repo，HP-DMD reward 重加權蒸餾把串流 A/V avatar 拉向人本偏好——M6b
   avatar-stream 線的 reward 參考）。三者授權／權重可得性均未核實，維持觀察，
   不改動 P1a／M2 配方。
-  2026-11-25 第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
+  2026-11-25 第三第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
   VAPref-10K 約 9K prompts／10.3K 精細偏好對，五維 rubric（prompt alignment／
   video-audio consistency／audio quality／video quality／completeness & coherence），
   附 VA-Judger-Bench（含 closed-source 模型輸出的 out-of-domain split）；論文以
@@ -577,7 +577,7 @@
   reward 取代外部 VLM scorer 跑 FlowAWR，下游生成有可測提升）。
   對本專案的意義：P1a LoRA-DPO 訓完的 Wan 生成器可直接讀出
   latent-space reward（推理期 BoN、資料過濾免載第二把尺），M2 flow
-  後訓練同適用；程式碼／權重／授權未核實，列觀察與方法參考，不改
+  後訓練同適用；程式；程式碼／權重／授權未核實，列觀察與方法參考，不改
   P1a／M2 配方。同輪補方法參考 **PAVRM**（arXiv 2511.21541v3，
   CVPR 2026 Findings）：video generation model 直接當 latent reward
   model（對部分去噪樣本於 latent 空間打分、免 decode，stratified
@@ -623,7 +623,7 @@
   **Reward Forcing**（reward-guided DMD 串流蒸餾，以 VLM reward
   把 few-step student 偏向高動態樣本——M6b 串流線方法參考）、
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
-  的規模律與抗 hacking 魯棒性）。四者授者授權／權重可得性均未核實，
+  的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
   2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
@@ -731,7 +731,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
