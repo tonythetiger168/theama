@@ -345,7 +345,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -560,7 +560,7 @@
   LoRA 後訓練驗證其 reward 可提升生成品質，惟 policy 實驗用 LTX-2（紅線模型）——
   僅取 reward 方法論參考，不碰其權重與輸出。同清單再補 **Omni-Judge**（2026，
   以 omni-modal LLM 做 text-conditioned A/V 生成的 CoT judge，覆蓋感知品質與
-  跨模態對齊維度），同列觀察，授權／權重未核實。另記上游營運訊號：
+  跨模態對齊維度），同列觀察，授觀察，授權／權重未核實。另記上游營運訊號：
   Wan2.2-Animate 官方 HF Space 已 401 下線（2026-11-16 確認；ModelScope Studio
   與社群 ZeroGPU Space 仍在）——M6a 走自架權重路線，不受影響。
   Wan-Animate-2 repo id／Wan 3.x API-only／Qwen-Image 紅線三項本輪覆核無變化。
@@ -616,7 +616,7 @@
   reward-hacking ablation——單維優化各自出現特徵性崩壞、純感知項導致
   靜態塌陷（3.3 vs SFT 4.10），結論是 MLLM 高層判決必須配低層感知／
   光流約束。對 M6a 唇形＋表情 reward 組合與防 hacking 設計是直接參考；
-  授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
+  授授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
@@ -628,7 +628,7 @@
   Qwen3-Omni-30B-A3B-Instruct 全參微調（visual encoder／aligner 凍結，
   8×GPU BF16 + DeepSpeed ZeRO-3），推理經 vLLM。checkpoint 授權於
   repo 檢索結果中未標示——採用前須逐卡核驗 model card；其 policy 驗證
-  仍綁 LTX-2（紅線），本專案僅取 reward 方法論參考，維持觀察、不改
+  仍綁 LTX-2（紅線），本專案僅取 reward 方法論論參考，維持觀察、不改
   P1a／M2 配方。Omni-RL Judge 仍僅 ResearchGate 條目。Wan-Animate-2
   repo id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，
   本輪覆核無變化。repo 健康：CI.yml 仍未上傳（無 `.github/` 目錄）、
@@ -691,7 +691,7 @@
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
   的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
-  2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
+  2026-11-26 第十六第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
   `ShareLab-SII/VA-Judger`（Fudan ShareLab，2026-08-20 發布
   basic code＋checkpoints＋VA-Judger-Bench；HF
@@ -783,7 +783,7 @@
   pushed_at 仍 2026-10-06T08:30:55Z（7★）無更新；RewardVerse
   （`2kxx/RewardVerse`）仍 2026-11-04（6★）無後續。**本線
   delta：GenVidCritic 同日四推（07:10–08:34Z）釋出
-  GenVidCritic-4B 訓練與評分程式碼＋權重**（commits a8082c1f
+  GenVidCritic-4B 訓練與評分程式碼程式碼＋權重**（commits a8082c1f
   「Release GenVidCritic-4B training and scoring code」→
   e6088544 leaderboard／scoring examples；repo license 改掛
   Apache-2.0，pushed_at 2026-11-27T08:35:42Z，仍 1★；README
@@ -1128,7 +1128,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1261,7 +1261,7 @@
   114B：FA2/flex_attention＋FP8 experts＋streamed loading）與
   `014857382039657437281/magi_2_preview_blackwell`（id
   1334408289，0★／MIT／created＝pushed 2026-08-14，單卡
-  pruning 型）——114B 社區壓縮部署嘗試，僅記非 delta（非本
+  pruning 型）——114B 社區壓縮部署部署嘗試，僅記非 delta（非本
   專案底座料、骨幹 Wan 2.2 不變）。
   2026-11-28 第三十六輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 直核（HTTP 200，171857B——位元組數通道
