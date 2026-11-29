@@ -69,7 +69,7 @@
   若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
-  公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
+  公告或或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
   （2026-11 上旬至中旬的獨立核查）一致，無變化。
   2026-11-25 第六輪覆核：11 月窗口剩最後五天，中英文檢索仍僅見
   2026-09-22 雲棲預告原文的轉載，無發布公告或權重；Wan 3.x API-only
@@ -390,7 +390,7 @@
   無權重無 model card）；2.1／2.1-Turbo 研究授權紅線不變、
   2512 仍唯一 Apache-2.0 商用線。M7a 選型不變。
   2026-11-27 第二十二輪：四項覆核無變化——releasebot
-  2026-11-18 頁 Qwen feed 仍無 image 線新貨（頁首
+  2026-11-18 頁 Qwen feed 仍無 image 線新線新貨（頁首
   Qwen3.8-Max 屬文本旗艦線；「Qwen-Image-3.0」條目仍
   2026-06-21 舊發布 hosted-only、無權重無 model card）；
   QwenLM org 最新 pushed repos 全為 code／工具線
@@ -416,7 +416,7 @@
   Qwen-Live-Harness 11-23）無 image 線。2.1／2.1-Turbo 研究授權
   紅線不變、2512 仍唯一 Apache-2.0 商用線。M7a 選型不變。
   2026-11-27 第二十五輪：覆核無變化——releasebot
-  2026-11-18 頁 Qwen feed 仍無 image 線新貨（頁首仍
+  2026-11-18 頁 Qwen feed 仍無 image 線新線新貨（頁首仍
   「Qwen-Image-3.0」2026-06-21 舊發布 hosted-only）；QwenLM org
   最新 pushed repos 仍全為 code／工具線（qwen-code 11-27、
   FlashQLA 11-27、Qwen-MM-Plugins 11-27、Qwen-Live-Delivery-
@@ -543,7 +543,7 @@
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
   分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
-  授授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
+  授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
   modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
@@ -628,7 +628,7 @@
   Qwen3-Omni-30B-A3B-Instruct 全參微調（visual encoder／aligner 凍結，
   8×GPU BF16 + DeepSpeed ZeRO-3），推理經 vLLM。checkpoint 授權於
   repo 檢索結果中未標示——採用前須逐卡核驗 model card；其 policy 驗證
-  仍綁 LTX-2（紅線），本專案僅取 reward 方法論方法論參考，維持觀察、不改
+  仍綁 LTX-2（紅線），本專案僅取 reward 方法論參考，維持觀察、不改
   P1a／M2 配方。Omni-RL Judge 仍僅 ResearchGate 條目。Wan-Animate-2
   repo id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，
   本輪覆核無變化。repo 健康：CI.yml 仍未上傳（無 `.github/` 目錄）、
@@ -797,7 +797,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -970,7 +970,7 @@
   核 `notyourkev/GenVidCritic` id 1450090655）。**GenVidCritic-4B HF 覆核（h
   f-mirror.com）**：lastModified 仍 2026-11-27T08:48:21Z，tags 仍無 license
   項、cardData.license 仍 None、未 gated、19 檔——「建議作者補 tag」保守結論
-  不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
+  不不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
   -Judger lastModified 仍 2026-08-20T14:01:47Z）。VideoReward 首選不變。
   2026-11-29 第四十輪：awesome-rm 覆核無變化（`chrisliu298/awesome-rm-for-v
   ideo-generation` id 1202266137，7★／CC0-1.0，pushed 仍 2026-10-06T08:30:55
@@ -1233,7 +1233,7 @@
   T2V Wan 3.0 ~1175 守第一（AA 官方快照 11-10 讀數
   1175±12／9,201、findandfeed 11-22 快照 1175、hamidun 11-21
   快照 1175，三源一致；11-28 一篇二手文稱 1182，單源無票數
-  未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
+  未未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
   官方快照 10-30 逐字同，第六度同讀數）、Seedance 2.5 1158
   第二、Utopai X 1148 第三——全無 delta。
   紅線與蒸餾盤點結論不變。
