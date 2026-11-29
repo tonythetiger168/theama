@@ -66,7 +66,7 @@
   （長時一致性、精準掌控人物／場景／鏡頭、導演級敘事理解）；名稱未公布
   （Wan 3.5／Wan 4 皆外界猜測），是否開權重未知。截至本輪檢索仍未見發布
   （2026-11-09 第三方核查 Model Studio 新模型列表與 Wan-AI HF 均無新模型）。
-  若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
+  若最終開權重且授權相容，列為骨幹再評估觸發發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
   公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
@@ -391,7 +391,7 @@
   2026-11-13 報 MiniMax H3-Image 開權重發布——H3 紅線
   不變不碰。M7a 選型不變。
   2026-11-27 第二十一輪：四項覆核無變化——releasebot
-  2026-11-18 頁 Qwen feed 仍無 image 線新貨
+  2026-11-18 頁 11 月 Qwen feed 仍無 image 線新貨
   （Qwen3.8-Max 及其 open-weights 承諾皆屬文本旗艦線；
   「Qwen-Image-3.0」條目仍 2026-06-21 舊發布 hosted-only、
   無權重無 model card）；2.1／2.1-Turbo 研究授權紅線不變、
@@ -811,7 +811,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -1126,7 +1126,7 @@
   **MAGI-2 flagship 開源動向**：Sand.ai 表態將連同技術報告開源
   480B 權重（Higgsfield 2026-11-25 公告「open weights coming
   soon」、magi2.cc 11-26 核查仍「未發布、無日期」）——現仍
-  hosted API-only 不可蒸不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
+  hosted API-only 不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
   真釋出且授權 permissive，蒸餾盤點須重開，隨 watchlist 覆核。
   2026-11-27 第二十五輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 2026-11-27 直核（HTTP 200）仍「Not yet;
@@ -1262,7 +1262,7 @@
   T2V Wan 3.0 ~1175 守第一（AA 官方快照 11-10 讀數
   1175±12／9,201、findandfeed 11-22 快照 1175、hamidun 11-21
   快照 1175，三源一致；11-28 一篇二手文稱 1182，單源無票數
-  未未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
+  未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
   官方快照 10-30 逐字同，第六度同讀數）、Seedance 2.5 1158
   第二、Utopai X 1148 第三——全無 delta。
   紅線與蒸餾盤點結論不變。
@@ -1371,7 +1371,7 @@
   11-10／I2V 頁 10-30）：T2V #22（1040±12／8,762）／I2V #30
   （967±15／4,818）——**Preview 遠弱於 flagship 首次量化
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
-  骨幹 Wan 2.2 不不變，僅列 M2 joint-AV 架構參考（文件層核查，
+  骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
   2026-11-29 第三十九輪順帶覆核：MAGI-2 flagship 開源動向無變化——magi2.cc 直
   核（HTTP 200，171857B——位元組數通道第六度同讀，以 FAQ 文字為準勿以 size 誤
