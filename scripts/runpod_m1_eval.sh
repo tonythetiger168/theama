@@ -15,6 +15,9 @@
 # Unattended runs: set THEAMA_SELF_TERMINATE=1 so the pod archives m1_out to
 # $WORKSPACE/pub/m1_out.tgz and deletes itself (runpodctl, $RUNPOD_POD_ID)
 # when the script exits, pass or fail. Results stay on the network volume.
+# Fail-safe: the pod is deleted only after the archive succeeds — if tar
+# fails (e.g. a full volume) the pod is LEFT RUNNING with an ERROR so the
+# results can be recovered manually.
 # Without this, a pod whose controller goes offline keeps billing (2026-11-26:
 # a 10.6 h run idled 16 h more and cost $15.73 against an $8 cap).
 set -euo pipefail
@@ -33,7 +36,10 @@ self_terminate() {
   [[ "${THEAMA_SELF_TERMINATE:-0}" == "1" ]] || return 0
   echo "==> THEAMA_SELF_TERMINATE: archiving m1_out (exit status $status)"
   mkdir -p "$WORKSPACE/pub"
-  tar -czf "$WORKSPACE/pub/m1_out.tgz" -C "$WORKSPACE" m1_out || true
+  if ! tar -czf "$WORKSPACE/pub/m1_out.tgz" -C "$WORKSPACE" m1_out; then
+    echo "ERROR: archive failed; pod LEFT RUNNING, results on container only — copy m1_out out and delete the pod manually" >&2
+    return 0
+  fi
   sync
   if [[ -n "${RUNPOD_POD_ID:-}" ]] && command -v runpodctl >/dev/null; then
     echo "==> deleting pod $RUNPOD_POD_ID"
