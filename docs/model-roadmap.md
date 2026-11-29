@@ -753,8 +753,8 @@
   新模型搜尋無訊號。**VA-Judger checkpoint 授權第十次核查仍
   失敗**（HF API 自沙箱持續 HTTP 000），維持「使用者代查 model
   card license tag」待辦。VideoReward 首選不變，P1a 配方不變。
-  2026-11-27 第二十五輪：awesome-rm pushed_at 仍
-  2026-10-06T08:30:55Z（7★）無更新；RewardVerse
+  2026-11-27 第二十五輪：awesome-rm-for-video-generation
+  pushed_at 仍 2026-10-06T08:30:55Z（7★）無更新；RewardVerse
   （`2kxx/RewardVerse`）仍 2026-11-04（6★）無後續。**本線
   delta：GenVidCritic 同日四推（07:10–08:34Z）釋出
   GenVidCritic-4B 訓練與評分程式碼＋權重**（commits a8082c1f
