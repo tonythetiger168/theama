@@ -767,7 +767,7 @@
   靜態塌陷（3.3 vs SFT 4.10），結論是 MLLM 高層判決必須配低層感知／
   光流約束。對 M6a 唇形＋表情 reward 組合與防 hacking 設計是直接參考；
   授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
-  條目（2026-11-15），arXiv id 未未補上，維持觀察。Wan-Animate-2 repo
+  條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
   專案記憶 mount 本輪仍不可用，維持 docs-only。
@@ -870,7 +870,7 @@
   新增一筆觀察 **World-R1**（Microsoft Research＋浙江大學，
   arXiv 2604.24764，marktechpost 2026-05-01——Flow-GRPO＋
   3D-aware rewards：以預訓練 3D 基礎模型衍生獎勵＋VLM critic
-  post-train Wan 2.1，不動架構、推論成本不推論成本不變，釋出 World-R1-Small
+  post-train Wan 2.1，不動架構、推論成本不變，釋出 World-R1-Small
   （Wan2.1-T2V-1.3B）／World-R1-Large（Wan2.1-T2V-14B）雙變體；
   與 Wan-R1 互補——一個治 reasoning、一個治 3D geometric
   consistency，對 Film 線長鏡頭一致性是方法參考；授權／程式碼
@@ -1120,7 +1120,7 @@
   核 `notyourkev/GenVidCritic` id 1450090655）。**GenVidCritic-4B HF 覆核（h
   f-mirror.com）**：lastModified 仍 2026-11-27T08:48:21Z，tags 仍無 license
   項、cardData.license 仍 None、未 gated、19 檔——「建議作者補 tag」保守結論
-  不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
+  不不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
   -Judger lastModified 仍 2026-08-20T14:01:47Z）。VideoReward 首選不變。
   2026-11-29 第四十輪：awesome-rm 覆核無變化（`chrisliu298/awesome-rm-for-v
   ideo-generation` id 1202266137，7★／CC0-1.0，pushed 仍 2026-10-06T08:30:55
@@ -1577,7 +1577,7 @@
   11-10／I2V 頁 10-30）：T2V #22（1040±12／8,762）／I2V #30
   （967±15／4,818）——**Preview 遠弱於 flagship 首次量化
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
-  骨幹 Wan 2.2 不不變，僅列 M2 joint-AV 架構參考（文件層核查，
+  骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
   2026-11-29 第三十九輪順帶覆核：MAGI-2 flagship 開源動向無變化——magi2.cc 直
   核（HTTP 200，171857B——位元組數通道第六度同讀，以 FAQ 文字為準勿以 size 誤
@@ -1625,7 +1625,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed
   2026-11-28T15:38:19Z、MagiCompiler 2026-11-28T07:26:53Z 屬注意力 kernel
-  ／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
+  ／編譯器線非開權重非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
   推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id
   1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十二
   輪直拉失敗**（T2V 基礎路徑 HTTP 404＋/text-to-video/arena、/video 跟轉址
@@ -1683,7 +1683,7 @@
   ★（較第四十三輪 900 +2——星數遙測僅記非 delta）、pushed 仍 2026-08-06T11:44
   :20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍 2026-08-05T09:15:12Z、89
   檔未 gated；同 org MagiAttention pushed 仍 2026-11-28T15:38:19Z、MagiCompi
-  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開譯器線非開權重訊號，僅記非
+  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開權重訊號，僅記非
   delta；Blackwell 移植足跡兩 repo 覆核無新推（`Abbara/MAGI-2-preview-2gpu`
   id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id 1334408289 push
   ed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十五輪直拉失敗**（/text
