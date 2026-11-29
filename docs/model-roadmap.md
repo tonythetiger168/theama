@@ -31,7 +31,7 @@
 | M4b | **theama-8k-regen** | 4K→8K tiled regenerate（光環級，M4 穩定後才動；HEVC/AV1＋HDR10 已提前至 M4） |
 | M5 | 品質收斂版 Film 模型 | 保底：盲測 vs H3 win/tie ≥50%、vs Wan 3.0 ≥40%、VBench 開源前三；**終局（11-25 拍板）：AA with-audio 三板登頂——T2V/editing 超越 Wan 3.0、I2V 超越 Seedance 2.5** |
 | M6a | **theama-avatar-offline** | Wan-Animate-2-14B（animation-only）底座 + LatentSync 墊底唇形 |
-| M7a | **theama-image 雙路徑** | Qwen-Image-2512（品質）+ Z-Image Turbo（快速）推理重現 + CJK 評評測（**簡中優先**：zh-Hans 準確率為放行閘、zh-Hant 並行統計；seed v1.2 已達 100 條驗收閘規模） |
+| M7a | **theama-image 雙路徑** | Qwen-Image-2512（品質）+ Z-Image Turbo（快速）推理重現 + CJK 評測（**簡中優先**：zh-Hans 準確率為放行閘、zh-Hant 並行統計；seed v1.2 已達 100 條驗收閘規模） |
 
 ## 遠期
 
@@ -414,7 +414,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -759,7 +759,7 @@
   Qwen3-Omni-30B-A3B-Instruct 全參微調（visual encoder／aligner 凍結，
   8×GPU BF16 + DeepSpeed ZeRO-3），推理經 vLLM。checkpoint 授權於
   repo 檢索結果中未標示——採用前須逐卡核驗 model card；其 policy 驗證
-  仍綁 LTX-2（紅線），本專案僅取 reward 方法論論參考，維持觀察、不改
+  仍綁 LTX-2（紅線），本專案僅取 reward 方法論參考，維持觀察、不改
   P1a／M2 配方。Omni-RL Judge 仍僅 ResearchGate 條目。Wan-Animate-2
   repo id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，
   本輪覆核無變化。repo 健康：CI.yml 仍未上傳（無 `.github/` 目錄）、
@@ -784,7 +784,7 @@
   2026-11-25 第十輪：**VA-Judger checkpoint 授權二次核查失敗**——
   HF 頁面（ShareLab-SII/VA-Judger）經沙箱 fetch 僅得空 README、無
   license metadata 可讀；GitHub 下載流程需 hf auth 並接受 gated terms。
-  **checkpoint 授權仍無法由沙箱核核實，維持「使用者代查 model card
+  **checkpoint 授權仍無法由沙箱核實，維持「使用者代查 model card
   license tag」待辦**；repo 自 08-20 已釋出 checkpoints＋Bench（SFT
   程式碼與 VAPref-10K 仍 to-do）。其餘觀察條目（GenRM-Flow／PAVRM／
   Omni-RRM 等）本輪無新增。
@@ -851,7 +851,7 @@
   新增一筆觀察 **World-R1**（Microsoft Research＋浙江大學，
   arXiv 2604.24764，marktechpost 2026-05-01——Flow-GRPO＋
   3D-aware rewards：以預訓練 3D 基礎模型衍生獎勵＋VLM critic
-  post-train Wan 2.1，不動架構、推論成本不變，釋出 World-R1-Small
+  post-train Wan 2.1，不動架構、推論成本不論成本不變，釋出 World-R1-Small
   （Wan2.1-T2V-1.3B）／World-R1-Large（Wan2.1-T2V-14B）雙變體；
   與 Wan-R1 互補——一個治 reasoning、一個治 3D geometric
   consistency，對 Film 線長鏡頭一致性是方法參考；授權／程式碼
@@ -928,7 +928,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -947,7 +947,7 @@
   （僅附 BASE_MODEL_LICENSE Apache-2.0 全文，GitHub repo
   掛 Apache-2.0）——保守處理：授權鏈實質完整但建議作者
   補 tag。訓練 2,474 支影片三 epoch；推理需 CUDA BF16＋
-  FFmpeg、2 FPS ≤64 幀、純視覺無音訊。**與 VideoReward
+  FFmpeg、2 FPS ≤64 幀、純視覺無音無音訊。**與 VideoReward
   同場對比**（官方 leaderboard CSV，14 模型 × 8 benchmark）：
   VGIF SRCC 三維全勝（Cin 0.620 vs 0.167／IF 0.573 vs
   0.405／Motion 0.463 vs 0.029）＋VS-Bench-v2／VideoPhy2
@@ -972,7 +972,7 @@
   無新推（commits since 查核為零）。**GenVidCritic-4B HF
   覆核（hf-mirror.com）**：lastModified 2026-11-27T08:48Z，
   cardData 仍未補自有 license tag（tags 無 license 項、
-  未 gated）——「建議作者補 tag」保守結論不論不變，採用前
+  未 gated）——「建議作者補 tag」保守結論不變，採用前
   維持觀察；VA-Judger apache-2.0 結案態覆核穩定
   （lastModified 仍 2026-08-20）。VideoReward 首選不變。
   2026-11-27 第二十八輪：awesome-rm pushed_at 仍
@@ -1250,7 +1250,7 @@
   （Apache-2.0）、Qwen-Image-2512（Apache-2.0）、Ming-Image-0.1-Design
   （MIT，open-weights T2I 榜上名次最高的完全寬鬆授權）。Hunyuan
   Image／Video 雖開權重，但 Tencent Community License 將蒸餾與合成
-  資料訓練納入 Model Derivatives 限制，不算乾不算乾淨，維持不碰。結論：
+  資料訓練納入 Model Derivatives 限制，不算乾淨，維持不碰。結論：
   蒸餾 top10 之路不可行，強化既有路線——Wan 2.2 底座＋自我蒸餾
   （Theama Film 自產 4K/30s 帶音訊樣本回流）＋CJK 簡中優先＋開放
   授權差異化。
@@ -1294,7 +1294,7 @@
   開放權重現況差距更新：T2V 11 Elo（1164→1175，前 14）、I2V 28
   （1135→1163，前 25）、editing 41（1156→1197，前 40）。Gemini Omni
   Flash 1.2 三榜分居 editing #2／T2V #6／I2V #18（1086），hosted
-  不可蒸餾，列，列觀察。註：I2V 榜首 MAGI-2 與 Seedance 2.5 僅差 5 Elo
+  不可蒸餾，列觀察。註：I2V 榜首 MAGI-2 與 Seedance 2.5 僅差 5 Elo
   且 ±14 信賴區間重疊（MAGI-2 5,943 票屬初步），次輪覆核榜首穩定性。
   2026-11-27 次輪覆核（第二十四輪順帶項）：I2V 榜首持穩——
   MAGI-2 1163±14／5,943 票逐字同前（當日上午即時頁覆核＋
@@ -1439,7 +1439,7 @@
   T2V Wan 3.0 ~1175 守第一（AA 官方快照 11-10 讀數
   1175±12／9,201、findandfeed 11-22 快照 1175、hamidun 11-21
   快照 1175，三源一致；11-28 一篇二手文稱 1182，單源無票數
-  未未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
+  未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
   官方快照 10-30 逐字同，第六度同讀數）、Seedance 2.5 1158
   第二、Utopai X 1148 第三——全無 delta。
   紅線與蒸餾盤點結論不變。
@@ -1614,7 +1614,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed 仍
   2026-11-28T15:38:19Z、MagiCompiler 仍 2026-11-28T07:26:53Z 屬注意力
-  kernel／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
+  kernel／編譯器線非開權重權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
   覆核無新推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；
   blackwell id 1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁
   本側連續第十三輪直拉失敗**（T2V 基礎路徑與五候選新路徑（/text-to-video
@@ -1654,7 +1654,7 @@
   ★（較第四十三輪 900 +2——星數遙測僅記非 delta）、pushed 仍 2026-08-06T11:44
   :20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍 2026-08-05T09:15:12Z、89
   檔未 gated；同 org MagiAttention pushed 仍 2026-11-28T15:38:19Z、MagiCompi
-  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開權重權重訊號，僅記非
+  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開權重訊號，僅記非
   delta；Blackwell 移植足跡兩 repo 覆核無新推（`Abbara/MAGI-2-preview-2gpu`
   id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id 1334408289 push
   ed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十五輪直拉失敗**（/text
@@ -1662,7 +1662,7 @@
   exit 35——全域自沙箱不可達，快照源間接覆核）：T2V Wan 3.0 守第一——AA 官方 T
   2V 頁搜尋快照讀數與前版逐字同 1175（Elo 序 Wan 3.0 1175／Utopai X 1173／Mi
   niMax H3 (768p) 1164／Hyperflow H3 1156；benchmarklist 11-18 彙整快照讀 11
-  74——點估計 ±1 屬 AA 每小時重算、區間重區間重疊，遙測僅記非 delta；11-28 二手文 1
+  74——點估計 ±1 屬 AA 每小時重算、區間重疊，遙測僅記非 delta；11-28 二手文 1
   182 說本輪搜尋未再現，仍單源無票數未驗僅記待覈）；I2V MAGI-2 守第一——AA 官
   方快照逐字同 1163（第十六度同讀數），二手旁證同集——全無 delta。紅線與蒸餾
   盤點結論不變。
@@ -1694,7 +1694,7 @@
   F `sand-ai/MAGI-2-preview` lastModified 仍 2026
   -08-05T09:15:12Z、89 檔未 gated；同 org MagiAtt
   ention／MagiCompiler pushed 不變屬 kernel／編譯
-  器線非開權重訊號，僅記非 delta；Blackwell 兩 re
+  器線非開權重權重訊號，僅記非 delta；Blackwell 兩 re
   po 以 id 直核無新推（id 1473896376 仍 2026-11-2
   7T04:11:58Z；id 1334408289 仍 2026-08-14T17:11:
   27Z——兩 repo 名猜徑 404 勿用，以 /repositories/
@@ -1757,7 +1757,7 @@
   iew` lastModified 仍 2026-08-05T09:15:12Z、89 檔
   未 gated；同 org MagiAttention（2026-11-28T15:38
   :19Z）／MagiCompiler（2026-11-28T07:26:53Z）push
-  ed 不變屬 kernel／編譯器線非開權重權重訊號，僅記非 d
+  ed 不變屬 kernel／編譯器線非開權重訊號，僅記非 d
   elta；Blackwell 兩 repo 以 id 直核無新推（id 147
   3896376 仍 2026-11-27T04:11:58Z；id 1334408289
   仍 2026-08-14T17:11:27Z）。AA 新主通道第二輪落地
@@ -1784,7 +1784,7 @@
   09:15:12Z、89 檔未 gated；同 org MagiAttention（
   2026-11-28T15:38:19Z）／MagiCompiler（2026-11-28
   T07:26:53Z）pushed 不變屬 kernel／編譯器線非開權
-  重重訊號，僅記非 delta；Blackwell 兩 repo 以 id 直
+  重訊號，僅記非 delta；Blackwell 兩 repo 以 id 直
   核無新推（id 1473896376 仍 2026-11-27T04:11:58Z
   ；id 1334408289 仍 2026-08-14T17:11:27Z）。AA 新
   主通道第三輪落地：/video/leaderboard/text-to-vid
