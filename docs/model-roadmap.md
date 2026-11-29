@@ -545,7 +545,7 @@
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
   授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
-  modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
+  modality-anchored 解耦擴散 RL——rollout 錨定定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
   Inference-Time Scaling**（2026，多 verifier Best-of-N + 演化搜尋，Adaptive
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
@@ -643,7 +643,7 @@
   reward 取代外部 VLM scorer 跑 FlowAWR，下游生成有可測提升）。
   對本專案的意義：P1a LoRA-DPO 訓完的 Wan 生成器可直接讀出
   latent-space reward（推理期 BoN、資料過濾免載第二把尺），M2 flow
-  後訓練同適用；程式碼／權重／授權未核實，列觀察與方法參考，不改
+  後訓練同適用；程式；程式碼／權重／授權未核實，列觀察與方法參考，不改
   P1a／M2 配方。同輪補方法參考 **PAVRM**（arXiv 2511.21541v3，
   CVPR 2026 Findings）：video generation model 直接當 latent reward
   model（對部分去噪樣本於 latent 空間打分、免 decode，stratified
@@ -797,7 +797,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -1128,7 +1128,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1342,7 +1342,7 @@
   11-10／I2V 頁 10-30）：T2V #22（1040±12／8,762）／I2V #30
   （967±15／4,818）——**Preview 遠弱於 flagship 首次量化
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
-  骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
+  骨幹 Wan 2.2 不不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
   2026-11-29 第三十九輪順帶覆核：MAGI-2 flagship 開源動向無變化——magi2.cc 直
   核（HTTP 200，171857B——位元組數通道第六度同讀，以 FAQ 文字為準勿以 size 誤
