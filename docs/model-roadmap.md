@@ -332,7 +332,7 @@
   專攻 UI／資訊圖／海報等**文字密集型設計**的 T2I：原生 RGBA、12 steps
   CFG 1.0、2048²，另有 Design-Layer 圖層拆解姊妹模型（同 MIT）。
   Artificial Analysis：UI/UX Design 類開權重第一（Elo 1082，全類 17/81），
-  Layout 與 Text Rendering 均為開權重第一；總榜中段（約 45/160）。
+  Layout 與 Text Rendering 均為開為開權重第一；總榜中段（約 45/160）。
   對本專案的意義：M7a 除 Qwen-Image-2512（品質）＋ Z-Image Turbo（快速）
   之外的第三條合法授權路徑候選，其強項（文字渲染）正是 cjk_t2i_v1 seed
   的量測目標。保留事項：官方驗證配置為單卡 80 GiB（文字編碼器約 34 GB，
@@ -400,7 +400,7 @@
   仍唯一 Apache-2.0 商用線。M7a 選型不變。
   2026-11-27 第二十三輪：四項覆核無變化——releasebot
   2026-11-18 頁 Qwen feed 仍無 image 線新貨（「Qwen-Image-3.0」
-  條目仍 2026-06-21 舊發布 hosted-only、無權重無 model card）；
+  條目仍 2026-06 舊發布 hosted-only、無權重無 model card）；
   QwenLM org 最新 pushed repos 仍全為 code／工具線
   （qwen-code 11-27、qwen-code-action 11-26、FlashQLA 11-25）
   無 image 線。旁註：Chatr Labs 2026-11-05 釋出第三方
@@ -541,7 +541,7 @@
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
   2026-11-25 補查同清單，新增觀察 **joint audio-video reward** 線：**VA-Judger**
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
-  分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
+  分分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
   授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
@@ -689,7 +689,7 @@
   **Reward Forcing**（reward-guided DMD 串流蒸餾，以 VLM reward
   把 few-step student 偏向高動態樣本——M6b 串流線方法參考）、
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
-  的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
+  的規模律與抗 hacking 魯棒性）。四者授四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
   2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
@@ -720,7 +720,7 @@
   新增一筆觀察 **World-R1**（Microsoft Research＋浙江大學，
   arXiv 2604.24764，marktechpost 2026-05-01——Flow-GRPO＋
   3D-aware rewards：以預訓練 3D 基礎模型衍生獎勵＋VLM critic
-  post-train Wan 2.1，不動架構、推論成本不推論成本不變，釋出 World-R1-Small
+  post-train Wan 2.1，不動架構、推論成本不變，釋出 World-R1-Small
   （Wan2.1-T2V-1.3B）／World-R1-Large（Wan2.1-T2V-14B）雙變體；
   與 Wan-R1 互補——一個治 reasoning、一個治 3D geometric
   consistency，對 Film 線長鏡頭一致性是方法參考；授權／程式碼
@@ -1128,7 +1128,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1178,6 +1178,19 @@
   MAGI-2 11-24 發布，非易位證據）——榜首無易位訊號，
   MAGI-2 精確點值俟直拉恢復補驗。紅線與蒸餾盤點結論不變。
   2026-11-28 第三十一輪順帶覆核：MAGI-2 flagship 開源動向
+  無變化——magi2.cc 直核（HTTP 200）FAQ 仍「Not yet. Sand.ai
+  says it will open-source Magi 2 AI and publish a technical
+  report」（480B 權重與技術報告未發布、無日期；MAGI-2
+  Preview 114B Apache-2.0 仍為唯一開權重線，GitHub
+  SandAI-org/MAGI-2-preview 最新 commit 仍 2026-08-06T11:44:18Z、
+  HF lastModified 仍 2026-08-05T09:15:12Z）。**AA 即時頁三連敗後本輪
+  恢復直拉（T2V／I2V 雙頁成功）**：T2V Wan 3.0 1175±12／9,201
+  守第一、MAGI-2 1150±13／5,441 第七逐字同前無 delta；
+  I2V MAGI-2 1163±14／5,943 守第一（第三度同讀數——
+  ±14 區間重疊未解、票數未增，穩定性再確認）、Seedance 2.5
+  1158±14／7,384 第二、Utopai X 1148±13／7,777 第三。
+  紅線與蒸餾盤點結論不變。
+  2026-11-28 第三十二輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 直核（HTTP 200）FAQ 仍「Not yet. Sand.ai
   says it will open-source Magi 2 AI and publish a technical
   report」（480B 權重與技術報告未發布、無日期；MAGI-2
@@ -1377,7 +1390,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed
   2026-11-28T15:38:19Z、MagiCompiler 2026-11-28T07:26:53Z 屬注意力 kernel
-  ／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
+  ／編譯器線非開權重權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
   推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id
   1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十二
   輪直拉失敗**（T2V 基礎路徑 HTTP 404＋/text-to-video/arena、/video 跟轉址
