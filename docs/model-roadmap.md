@@ -66,7 +66,7 @@
   （長時一致性、精準掌控人物／場景／鏡頭、導演級敘事理解）；名稱未公布
   （Wan 3.5／Wan 4 皆外界猜測），是否開權重未知。截至本輪檢索仍未見發布
   （2026-11-09 第三方核查 Model Studio 新模型列表與 Wan-AI HF 均無新模型）。
-  若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
+  若最終開權重且授權相容，列為骨幹再評估觸發發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
   公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
@@ -90,7 +90,7 @@
   仍無下一代影片模型；Wan 3.x API-only 維持，最後開放權重仍 Wan 2.2。
   另駁一筆低權威來源誤報：youart.ai（2026-08-06）稱「Wan 2.7 已開權重、
   權重掛於 Tongyi Wanxiang HF」——與 usefastlane（11-01）、renoise
-  （11-11）逐 repo 核查（2.5／2.6／2.7／3.0 皆未開權重）矛盾，歸類
+  （11-11）逐 repo 核查（2.5／2.6／2.7／3.0 皆未開皆未開權重）矛盾，歸類
   同 miraflow「2.7 開源 Apache-2.0」誤報，不採信。Wan-Animate-2
   repo id 本輪覆核無變化。
   2026-11-26 第十五輪覆核：11 月窗口 T-4（11-30 關閉），中英文
@@ -512,7 +512,7 @@
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
   M2/M5 推理期增益與評測交叉驗證）、**Hallo-Live**（2026，fudan-generative-vision
   有開源 repo，HP-DMD reward 重加權蒸餾把串流 A/V avatar 拉向人本偏好——M6b
-  avatar-stream 線的 reward 參考）。三者授授權／權重可得性均未核實，維持觀察，
+  avatar-stream 線的 reward 參考）。三者授權／權重可得性均未核實，維持觀察，
   不改動 P1a／M2 配方。
   2026-11-25 第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
   VAPref-10K 約 9K prompts／10.3K 精細偏好對，五維 rubric（prompt alignment／
@@ -568,7 +568,7 @@
   2611.18822v2，2026-11-18）——frozen 底座上的雙分支後訓練：GRPO
   LoRA（多 reward 提升表情／動作自然度）＋ DMD→OPSD on-policy
   self-distillation LoRA（長影片抗自回歸漂移），推理時兩 adapter 聯合
-  啟用、底座不動。「凍結底座。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
+  啟用、底座不動。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
   M6a／M6b 的後訓練與長時穩定需求（亦與本專案 P1a LoRA-DPO 的工程
   路線同構），列方法參考；授權未核實（1.5 自稱 open-source，1.6 待查）。
   **FlowPortrait** 補 hard id——arXiv 2603.00159（JHU，2026-02）：
@@ -581,7 +581,7 @@
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
-  專案記憶 mount 本本輪仍不可用，維持 docs-only。
+  專案記憶 mount 本輪仍不可用，維持 docs-only。
   2026-11-25 第八輪：**VA-Judger repo 狀態更新**——GitHub
   `ShareLab-SII/VA-Judger` 自 2026-08-20 起已釋出 project page、論文、
   基礎程式碼、**checkpoints 與 VA-Judger-Bench**（SFT 訓練程式碼與
@@ -593,7 +593,7 @@
   P1a／M2 配方。Omni-RL Judge 仍僅 ResearchGate 條目。Wan-Animate-2
   repo id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，
   本輪覆核無變化。repo 健康：CI.yml 仍未上傳（無 `.github/` 目錄）、
-  issues 0；沙箱執行環境與專案記憶 mount 本輪仍不可用，維持 docs-only。
+  issues 0；沙箱執行環境與專案記憶 mount 本本輪仍不可用，維持 docs-only。
   2026-11-25 第九輪覆核：新增 **GenRM-Flow**（arXiv 2611.11421，
   2026-11-08，Siming Fu 等）——偏好微調後的影片生成器本身就是
   process-aware RM：從 KL-constrained 最優 policy 的解析解分離 reward
@@ -1032,7 +1032,7 @@
   480B 權重（Higgsfield 2026-11-25 公告「open weights coming
   soon」、magi2.cc 11-26 核查仍「未發布、無日期」）——現仍
   hosted API-only 不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
-  真釋出且授權 permissive，蒸餾盤點盤點須重開，隨 watchlist 覆核。
+  真釋出且授權 permissive，蒸餾盤點須重開，隨 watchlist 覆核。
   2026-11-27 第二十五輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 2026-11-27 直核（HTTP 200）仍「Not yet;
   Sand.ai plans to」（480B 權重與技術報告未發布、無日期），
@@ -1062,7 +1062,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1167,7 +1167,7 @@
   T2V Wan 3.0 ~1175 守第一（AA 官方快照 11-10 讀數
   1175±12／9,201、findandfeed 11-22 快照 1175、hamidun 11-21
   快照 1175，三源一致；11-28 一篇二手文稱 1182，單源無票數
-  未未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
+  未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
   官方快照 10-30 逐字同，第六度同讀數）、Seedance 2.5 1158
   第二、Utopai X 1148 第三——全無 delta。
   紅線與蒸餾盤點結論不變。
