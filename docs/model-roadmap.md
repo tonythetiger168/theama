@@ -332,13 +332,13 @@
   專攻 UI／資訊圖／海報等**文字密集型設計**的 T2I：原生 RGBA、12 steps
   CFG 1.0、2048²，另有 Design-Layer 圖層拆解姊妹模型（同 MIT）。
   Artificial Analysis：UI/UX Design 類開權重第一（Elo 1082，全類 17/81），
-  Layout 與 Text Rendering 均為開為開權重第一；總榜中段（約 45/160）。
+  Layout 與 Text Rendering 均為開權重第一；總榜中段（約 45/160）。
   對本專案的意義：M7a 除 Qwen-Image-2512（品質）＋ Z-Image Turbo（快速）
   之外的第三條合法授權路徑候選，其強項（文字渲染）正是 cjk_t2i_v1 seed
   的量測目標。保留事項：官方驗證配置為單卡 80 GiB（文字編碼器約 34 GB，
   消費卡需靠 Comfy-Org／Kijai int8／w4a8 量化變體）；**CJK／非英文文字
   渲染未見第三方實測**（外媒同列為首要待驗證項）；榜單為單一來源。列觀察，
-  待 M7a 推理重現排程時以 seed 集（v1.2 已達 100 條驗收閘規模）實測後再議是否納入。
+  待 M7a 推理重現排程時以 seed 集（v1.2 已達 100 條驗收條驗收閘規模）實測後再議是否納入。
   2026-11-25 第七輪：2.1／2.1-Turbo 研究授權、2512／Edit-2511 Apache 線、
   3.0／3.1 hosted-only，本輪覆核均無變化。
   2026-11-25 第八輪：同上四項（2.1 研究授權／2512 Apache 線／3.0・3.1
@@ -541,9 +541,9 @@
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
   2026-11-25 補查同清單，新增觀察 **joint audio-video reward** 線：**VA-Judger**
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
-  分分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
+  分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
-  授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
+  授授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
   modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
@@ -551,7 +551,7 @@
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
   M2/M5 推理期增益與評測交叉驗證）、**Hallo-Live**（2026，fudan-generative-vision
   有開源 repo，HP-DMD reward 重加權蒸餾把串流 A/V avatar 拉向人本偏好——M6b
-  avatar-stream 線的 reward 參考）。三者授權／權重可得性均未核實，維持觀察，
+  avatar-stream 線的 reward 參考）。三者授三者授權／權重可得性均未核實，維持觀察，
   不改動 P1a／M2 配方。
   2026-11-25 第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
   VAPref-10K 約 9K prompts／10.3K 精細偏好對，五維 rubric（prompt alignment／
@@ -689,7 +689,7 @@
   **Reward Forcing**（reward-guided DMD 串流蒸餾，以 VLM reward
   把 few-step student 偏向高動態樣本——M6b 串流線方法參考）、
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
-  的規模律與抗 hacking 魯棒性）。四者授四者授權／權重可得性均未核實，
+  的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
   2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
@@ -970,7 +970,7 @@
   核 `notyourkev/GenVidCritic` id 1450090655）。**GenVidCritic-4B HF 覆核（h
   f-mirror.com）**：lastModified 仍 2026-11-27T08:48:21Z，tags 仍無 license
   項、cardData.license 仍 None、未 gated、19 檔——「建議作者補 tag」保守結論
-  不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
+  不不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
   -Judger lastModified 仍 2026-08-20T14:01:47Z）。VideoReward 首選不變。
   2026-11-29 第四十輪：awesome-rm 覆核無變化（`chrisliu298/awesome-rm-for-v
   ideo-generation` id 1202266137，7★／CC0-1.0，pushed 仍 2026-10-06T08:30:55
@@ -1182,8 +1182,8 @@
   says it will open-source Magi 2 AI and publish a technical
   report」（480B 權重與技術報告未發布、無日期；MAGI-2
   Preview 114B Apache-2.0 仍為唯一開權重線，GitHub
-  SandAI-org/MAGI-2-preview 最新 commit 仍 2026-08-06T11:44:18Z、
-  HF lastModified 仍 2026-08-05T09:15:12Z）。**AA 即時頁三連敗後本輪
+  SandAI-org/MAGI-2-preview 最新 commit 仍 2026-08-06、HF
+  lastModified 仍 2026-08-05）。**AA 即時頁三連敗後本輪
   恢復直拉（T2V／I2V 雙頁成功）**：T2V Wan 3.0 1175±12／9,201
   守第一、MAGI-2 1150±13／5,441 第七逐字同前無 delta；
   I2V MAGI-2 1163±14／5,943 守第一（第三度同讀數——
@@ -1390,7 +1390,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed
   2026-11-28T15:38:19Z、MagiCompiler 2026-11-28T07:26:53Z 屬注意力 kernel
-  ／編譯器線非開權重權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
+  ／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo 覆核無新
   推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id
   1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十二
   輪直拉失敗**（T2V 基礎路徑 HTTP 404＋/text-to-video/arena、/video 跟轉址
