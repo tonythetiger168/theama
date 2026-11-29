@@ -44,7 +44,7 @@
 
 ## Watchlist（上游釋出追蹤）
 
-最近核查：**2026-11-29**（第三十八輪）。
+最近核查：**2026-11-29**（第三十九輪）。
 
 - **Wan-Animate-2-14B**（Apache-2.0）— M6a 底座候選，已寫入
   `configs/theama_base.yaml`。repo id 已核對：`Wan-AI/Wan2.2-Animate-2-14B`
@@ -291,6 +291,12 @@
   README.md 3017B）。Wan-Animate-2 repo id 覆核無變化（id
   1299061372，393★／Apache-2.0，pushed_at 仍
   2026-08-08T06:27:43Z）。骨幹續用 Wan 2.2。
+  2026-11-29 第三十九輪（每數輪抽查節奏第廿二抽）：Wan 3.x 仍 API-only（api.
+  github.com 匿名 REST 直核 Wan-Video org 六 repos 名單同集無 3.x——pushed 排
+  序序 Wan2.2／Wan-Animate-2／Wan-Dancer／Wan-skills／Wan2.1／diffusers，同
+  集僅排序鍵異；`AlibabaCloud-Official/Wan3.0` contents 仍僅 LICENSE 11357B
+  ＋README.md 3017B）。Wan-Animate-2 repo id 覆核無變化（id 1299061372，393★
+  ／Apache-2.0，pushed_at 仍 2026-08-08T06:27:43Z）。骨幹續用 Wan 2.2。
 - **Qwen-Image 新版** — **Qwen-Image-2.1（7B，2026-09-20）統一 T2I+編輯+原生 RGBA，
   但為 Qwen Research License（非商用）→ 紅線確認，不碰**；2.1-Turbo（2026-10-09，8-step）
   同授權。Qwen-Image-3.0 為 hosted-only。Apache-2.0 線最新仍是
@@ -308,7 +314,7 @@
   專攻 UI／資訊圖／海報等**文字密集型設計**的 T2I：原生 RGBA、12 steps
   CFG 1.0、2048²，另有 Design-Layer 圖層拆解姊妹模型（同 MIT）。
   Artificial Analysis：UI/UX Design 類開權重第一（Elo 1082，全類 17/81），
-  Layout 與 Text Rendering 均為開權重第一；總榜中段（約 45/160）。
+  Layout 與 Text Rendering 均為開均為開權重第一；總榜中段（約 45/160）。
   對本專案的意義：M7a 除 Qwen-Image-2512（品質）＋ Z-Image Turbo（快速）
   之外的第三條合法授權路徑候選，其強項（文字渲染）正是 cjk_t2i_v1 seed
   的量測目標。保留事項：官方驗證配置為單卡 80 GiB（文字編碼器約 34 GB，
@@ -321,7 +327,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -485,6 +491,12 @@
   Qwen-Image-2.1 repo pushed_at 仍 2026-10-14T10:08:25Z；
   Qwen-Image 主 repo 靜止於 2026-02-10。2.1／2.1-Turbo 研究
   授權紅線不變、2512 仍唯一 Apache-2.0 商用線。M7a 選型不變。
+  2026-11-29 第三十九輪：覆核無變化——QwenLM org 最新 pushed 仍全 code／工具
+  線（qwen-code 11-28、Qwen-Live-Delivery-Plugin 11-28、qwen-code-docs 11-28
+  、qwen-code-action 11-26、FlashQLA 11-25、Qwen-Live-Harness 11-23）無 imag
+  e 線新貨；Qwen-Image-2.1 repo pushed_at 仍 2026-10-14T10:08:25Z；Qwen-Imag
+  e 主 repo 靜止於 2026-02-10。2.1／2.1-Turbo 研究授權紅線不變、2512 仍唯一
+  Apache-2.0 商用線。M7a 選型不變。
 - **開源 video reward 新模型** — awesome-rm-for-video-generation（2026-10 更新）新增
   AesRM（專家標註美學 RM，base + CoT 變體）、UnifiedReward-Flex、GT-SVJ（self-supervised
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
@@ -565,7 +577,7 @@
   reward-hacking ablation——單維優化各自出現特徵性崩壞、純感知項導致
   靜態塌陷（3.3 vs SFT 4.10），結論是 MLLM 高層判決必須配低層感知／
   光流約束。對 M6a 唇形＋表情 reward 組合與防 hacking 設計是直接參考；
-  授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
+  授授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
@@ -623,7 +635,7 @@
   （wan30.video 10-16／atlascloud 08-26 再核一致，「Wan 2.7 開源」
   仍屬低權威誤報）；Wan-Animate-2 repo id
   `Wan-AI/Wan2.2-Animate-2-14B`（Apache-2.0）無變化；阿里下一代
-  影片模型 11 月窗口 T-5（11-30 關閉）仍無名稱／規格／權重
+  影片模型 11 月窗口 T-5（11-30 關閉）仍無名仍無名稱／規格／權重
   （阿里 11-12 云栖官方總結稿亦未提新影片模型）；Qwen-Image
   2.1／2.1-Turbo 仍 Qwen Research License（QwenLM repo 直查），
   3.1 hosted-only「今年稍後推出」，紅線不變；GenRM-Flow 仍僅
@@ -911,6 +923,16 @@
   保守結論不變，採用前維持觀察；VA-Judger apache-2.0 結案態
   覆核穩定（ShareLab-SII/VA-Judger lastModified 仍
   2026-08-20T14:01:47Z）。VideoReward 首選不變。
+  2026-11-29 第三十九輪：awesome-rm 最新 commit 仍 70cd149d（2026-10-06T08:3
+  0:52Z——匿名 REST 直核未觸上限；repo 全名覆核 `chrisliu298/awesome-rm-for-v
+  ideo-generation` id 1202266137，7★／CC0-1.0）、RewardVerse 仍 2026-11-04T0
+  6:48:22Z（6★；全名覆核 `2kxx/RewardVerse` id 1376655980）無後續；GenVidCri
+  tic repo pushed_at 仍 2026-11-27T08:35:42Z（pushed_at 未動即無新推；全名覆
+  核 `notyourkev/GenVidCritic` id 1450090655）。**GenVidCritic-4B HF 覆核（h
+  f-mirror.com）**：lastModified 仍 2026-11-27T08:48:21Z，tags 仍無 license
+  項、cardData.license 仍 None、未 gated、19 檔——「建議作者補 tag」保守結論
+  不變，採用前維持觀察；VA-Judger apache-2.0 結案態覆核穩定（ShareLab-SII/VA
+  -Judger lastModified 仍 2026-08-20T14:01:47Z）。VideoReward 首選不變。
 - **AV leaderboard（Artificial Analysis Video Arena with-audio）現況**
   （2026-11-27 即時核查更新；M5 品質目標的對標板）——**T2V w/audio**
   （11-13 快照）：Wan 3.0 第一（Elo 1175）、Utopai X（H3 post-train）
@@ -1256,11 +1278,30 @@
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
   骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
+  2026-11-29 第三十九輪順帶覆核：MAGI-2 flagship 開源動向無變化——magi2.cc 直
+  核（HTTP 200，171857B——位元組數通道第六度同讀，以 FAQ 文字為準勿以 size 誤
+  判）FAQ 仍「Not yet. Sand.ai says it will open-source Magi 2 AI and publis
+  h a technical report」（擴寫版逐字同前）；GitHub SandAI-org/MAGI-2-preview
+  892★（與第三十八輪持平——星數遙測僅記非 delta）、pushed_at 仍 2026-08-06T1
+  1:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍 2026-08-05T09:15:12Z
+  、89 檔未 gated；Blackwell 移植足跡兩 repo 覆核無新推（Abbara/MAGI-2-previ
+  ew-2gpu id 1473896376 pushed 仍 2026-11-27T04:11:58Z；`0148573820396574372
+  81/magi_2_preview_blackwell` id 1334408289 pushed 仍 2026-08-14T17:11:27Z
+  ）。**AA 即時頁本側連續第十輪直拉失敗**（T2V／I2V 兩頁 curl 皆 HTTP 000 ex
+  it 35——快照源間接覆核）：T2V Wan 3.0 1175±12／9,201 守第一（AA 官方 T2V 頁
+  快照 11-10 逐字同——Utopai X 1173 第二、MiniMax H3 (768p) 1164／9,362 第三
+  、MAGI-2 1150±13／5,441 第七；11-28 二手文 1182 說本輪未再現，仍單源無票數
+  未驗僅記待覈）；I2V MAGI-2 守第一——AA 官方快照 10-30 逐字同 1163±14／5,943
+  （第十一度同讀數），二手旁證 11-26 cryptobriefing 1165 居首、apiyi 11-27
+  詳文 1165±14／5,740・Seedance 2.5 1161±14 第二（另 benchmarklist 11-15 彙
+  整快照 I2V 榜首列 Seedance 2.5 1161——點估計互有勝負屬 AA 每小時重算、區間
+  重疊，遙測僅記非 delta，排名以官方快照為準續追）、Utopai X 1148／7,777 第
+  三——全無 delta。紅線與蒸餾盤點結論不變。
 
 ## 發布策略
 
 - 自研微調權重（DPO LoRA、audio DiT、extend/4K 模組）以 **Apache-2.0** 發布於
-  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規範（訓練資料來源、
+  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規規範（訓練資料來源、
   評測分數、限制與合規聲明）。
 - 第三方權重（Wan 2.2、Qwen-Image 等）不轉售不重新打包，使用者自行下載
   （`scripts/download_weights.sh`），權重授權各自保留。
