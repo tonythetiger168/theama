@@ -69,7 +69,7 @@
   若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
-  公告或公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
+  公告或公告或或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
   （2026-11 上旬至中旬的獨立核查）一致，無變化。
   2026-11-25 第六輪覆核：11 月窗口剩最後五天，中英文檢索仍僅見
   2026-09-22 雲棲預告原文的轉載，無發布公告或權重；Wan 3.x API-only
@@ -414,7 +414,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回無官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -682,7 +682,7 @@
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
   M2/M5 推理期增益與評測交叉驗證）、**Hallo-Live**（2026，fudan-generative-vision
   有開源 repo，HP-DMD reward 重加權蒸餾把串流 A/V avatar 拉向人本偏好——M6b
-  avatar-stream 線的 reward 參考）。三者授權／權重可得性均未核實，維持觀察，
+  avatar-stream 線的 reward 參考）。三者授授權／權重可得性均未核均未核實，維持觀察，
   不改動 P1a／M2 配方。
   2026-11-25 第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
   VAPref-10K 約 9K prompts／10.3K 精細偏好對，五維 rubric（prompt alignment／
@@ -820,7 +820,7 @@
   **Reward Forcing**（reward-guided DMD 串流蒸餾，以 VLM reward
   把 few-step student 偏向高動態樣本——M6b 串流線方法參考）、
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
-  的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
+  的規模律與抗 hacking 魯棒性）。四者授者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
   2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
@@ -851,7 +851,7 @@
   新增一筆觀察 **World-R1**（Microsoft Research＋浙江大學，
   arXiv 2604.24764，marktechpost 2026-05-01——Flow-GRPO＋
   3D-aware rewards：以預訓練 3D 基礎模型衍生獎勵＋VLM critic
-  post-train Wan 2.1，不動架構、推論成本不論成本不變，釋出 World-R1-Small
+  post-train Wan 2.1，不動架構、推論成本不變，釋出 World-R1-Small
   （Wan2.1-T2V-1.3B）／World-R1-Large（Wan2.1-T2V-14B）雙變體；
   與 Wan-R1 互補——一個治 reasoning、一個治 3D geometric
   consistency，對 Film 線長鏡頭一致性是方法參考；授權／程式碼
@@ -928,7 +928,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -947,7 +947,7 @@
   （僅附 BASE_MODEL_LICENSE Apache-2.0 全文，GitHub repo
   掛 Apache-2.0）——保守處理：授權鏈實質完整但建議作者
   補 tag。訓練 2,474 支影片三 epoch；推理需 CUDA BF16＋
-  FFmpeg、2 FPS ≤64 幀、純視覺無音無音訊。**與 VideoReward
+  FFmpeg、2 FPS ≤64 幀、純視覺無音訊。**與 VideoReward
   同場對比**（官方 leaderboard CSV，14 模型 × 8 benchmark）：
   VGIF SRCC 三維全勝（Cin 0.620 vs 0.167／IF 0.573 vs
   0.405／Motion 0.463 vs 0.029）＋VS-Bench-v2／VideoPhy2
@@ -972,7 +972,7 @@
   無新推（commits since 查核為零）。**GenVidCritic-4B HF
   覆核（hf-mirror.com）**：lastModified 2026-11-27T08:48Z，
   cardData 仍未補自有 license tag（tags 無 license 項、
-  未 gated）——「建議作者補 tag」保守結論不變，採用前
+  未 gated）——「建議作者補 tag」保守結論不結論不變，採用前
   維持觀察；VA-Judger apache-2.0 結案態覆核穩定
   （lastModified 仍 2026-08-20）。VideoReward 首選不變。
   2026-11-27 第二十八輪：awesome-rm pushed_at 仍
@@ -1303,7 +1303,7 @@
   **MAGI-2 flagship 開源動向**：Sand.ai 表態將連同技術報告開源
   480B 權重（Higgsfield 2026-11-25 公告「open weights coming
   soon」、magi2.cc 11-26 核查仍「未發布、無日期」）——現仍
-  hosted API-only 不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
+  hosted API-only 不可蒸不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
   真釋出且授權 permissive，蒸餾盤點須重開，隨 watchlist 覆核。
   2026-11-27 第二十五輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 2026-11-27 直核（HTTP 200）仍「Not yet;
@@ -1614,7 +1614,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed 仍
   2026-11-28T15:38:19Z、MagiCompiler 仍 2026-11-28T07:26:53Z 屬注意力
-  kernel／編譯器線非開權重權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
+  kernel／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
   覆核無新推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；
   blackwell id 1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁
   本側連續第十三輪直拉失敗**（T2V 基礎路徑與五候選新路徑（/text-to-video
@@ -1673,7 +1673,7 @@
   hed 仍 2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified
   仍 2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed 仍 2026
   -11-28T15:38:19Z、MagiCompiler 仍 2026-11-28T07:26:53Z 屬 kernel／編譯器線非開
-  權重權重訊號，僅記非 delta；Blackwell 兩 repo 覆核無新推（Abbara id 1473896376 仍 2026-11
+  權重訊號，僅記非 delta；Blackwell 兩 repo 覆核無新推（Abbara id 1473896376 仍 2026-11
   -27T04:11:58Z；blackwell id 1334408289 仍 2026-08-14T17:11:27Z）。AA 即時頁
   本側連續第十六輪直拉失敗（/text-to-video、/video、/text-to-video/arena、/image-to-vi
   deo 四路徑全 HTTP 000 exit 35——全域自沙箱不可達，快照源間接覆核）：T2V Wan 3.0 守第一——benchm
@@ -1694,7 +1694,7 @@
   F `sand-ai/MAGI-2-preview` lastModified 仍 2026
   -08-05T09:15:12Z、89 檔未 gated；同 org MagiAtt
   ention／MagiCompiler pushed 不變屬 kernel／編譯
-  器線非開權重權重訊號，僅記非 delta；Blackwell 兩 re
+  器線非開權重訊號，僅記非 delta；Blackwell 兩 re
   po 以 id 直核無新推（id 1473896376 仍 2026-11-2
   7T04:11:58Z；id 1334408289 仍 2026-08-14T17:11:
   27Z——兩 repo 名猜徑 404 勿用，以 /repositories/
