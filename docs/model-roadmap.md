@@ -345,7 +345,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -543,7 +543,7 @@
   （VAPref-10K 影音偏好對訓練的 A/V 聯合 judge，直接獎勵跨模態一致性而非手工拼接
   分維指標）與 **AVBench**（人本影音評測器，二元判決信心可轉連續分，可作 RLHF
   reward 與資料過濾）——與 M2 原生音訊路線後續的 A/V 偏好後訓練直接相關；
-  授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
+  授授權／權重可得性同樣未核實，列為 P1a 之後的觀察候選，現階段不改動 P1a 配方。
   同輪覆核再補三筆 A/V reward 觀察（同清單 2026-10-06 版）：**AV-GRPO**（2026，
   modality-anchored 解耦擴散 RL——rollout 錨定單模態、凍結另一塔，異構 reward
   分模態歸因，形式直接對應 M2 雙流架構的 A/V 偏好後訓練）、**Joint A/V
@@ -628,7 +628,7 @@
   Qwen3-Omni-30B-A3B-Instruct 全參微調（visual encoder／aligner 凍結，
   8×GPU BF16 + DeepSpeed ZeRO-3），推理經 vLLM。checkpoint 授權於
   repo 檢索結果中未標示——採用前須逐卡核驗 model card；其 policy 驗證
-  仍綁 LTX-2（紅線），本專案僅取 reward 方法論參考，維持觀察、不改
+  仍綁 LTX-2（紅線），本專案僅取 reward 方法論方法論參考，維持觀察、不改
   P1a／M2 配方。Omni-RL Judge 仍僅 ResearchGate 條目。Wan-Animate-2
   repo id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，
   本輪覆核無變化。repo 健康：CI.yml 仍未上傳（無 `.github/` 目錄）、
@@ -691,7 +691,7 @@
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
   的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
-  2026-11-26 第十六第十六輪：兩筆升級觀察。① **VA-Judger**
+  2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
   `ShareLab-SII/VA-Judger`（Fudan ShareLab，2026-08-20 發布
   basic code＋checkpoints＋VA-Judger-Bench；HF
@@ -797,7 +797,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個之外首個訓練碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -1128,7 +1128,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
