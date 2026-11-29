@@ -314,7 +314,7 @@
   專攻 UI／資訊圖／海報等**文字密集型設計**的 T2I：原生 RGBA、12 steps
   CFG 1.0、2048²，另有 Design-Layer 圖層拆解姊妹模型（同 MIT）。
   Artificial Analysis：UI/UX Design 類開權重第一（Elo 1082，全類 17/81），
-  Layout 與 Text Rendering 均為開均為開權重第一；總榜中段（約 45/160）。
+  Layout 與 Text Rendering 均為開權重第一；總榜中段（約 45/160）。
   對本專案的意義：M7a 除 Qwen-Image-2512（品質）＋ Z-Image Turbo（快速）
   之外的第三條合法授權路徑候選，其強項（文字渲染）正是 cjk_t2i_v1 seed
   的量測目標。保留事項：官方驗證配置為單卡 80 GiB（文字編碼器約 34 GB，
@@ -327,7 +327,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回無官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -512,7 +512,7 @@
   Reward Weighting 融合 VideoReward／JavisScore／ImageBind／AVHScore——可作
   M2/M5 推理期增益與評測交叉驗證）、**Hallo-Live**（2026，fudan-generative-vision
   有開源 repo，HP-DMD reward 重加權蒸餾把串流 A/V avatar 拉向人本偏好——M6b
-  avatar-stream 線的 reward 參考）。三者授權／權重可得性均未核實，維持觀察，
+  avatar-stream 線的 reward 參考）。三者授授權／權重可得性均未核實，維持觀察，
   不改動 P1a／M2 配方。
   2026-11-25 第三輪覆核：補 **VA-Judger** hard id——arXiv 2608.18607（2026-08）；
   VAPref-10K 約 9K prompts／10.3K 精細偏好對，五維 rubric（prompt alignment／
@@ -568,7 +568,7 @@
   2611.18822v2，2026-11-18）——frozen 底座上的雙分支後訓練：GRPO
   LoRA（多 reward 提升表情／動作自然度）＋ DMD→OPSD on-policy
   self-distillation LoRA（長影片抗自回歸漂移），推理時兩 adapter 聯合
-  啟用、底座不動。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
+  啟用、底座不動。「凍結底座。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
   M6a／M6b 的後訓練與長時穩定需求（亦與本專案 P1a LoRA-DPO 的工程
   路線同構），列方法參考；授權未核實（1.5 自稱 open-source，1.6 待查）。
   **FlowPortrait** 補 hard id——arXiv 2603.00159（JHU，2026-02）：
@@ -577,11 +577,11 @@
   reward-hacking ablation——單維優化各自出現特徵性崩壞、純感知項導致
   靜態塌陷（3.3 vs SFT 4.10），結論是 MLLM 高層判決必須配低層感知／
   光流約束。對 M6a 唇形＋表情 reward 組合與防 hacking 設計是直接參考；
-  授授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
+  授權／權重未核實，觀察。Omni-RL Judge 本輪再查仍僅 ResearchGate
   條目（2026-11-15），arXiv id 未補上，維持觀察。Wan-Animate-2 repo
   id／Wan 3.x API-only／阿里下一代模型未發布／Qwen-Image 紅線，本輪
   覆核無變化。repo 健康：CI.yml 仍未上傳、issues 0；沙箱執行環境與
-  專案記憶 mount 本輪仍不可用，維持 docs-only。
+  專案記憶 mount 本本輪仍不可用，維持 docs-only。
   2026-11-25 第八輪：**VA-Judger repo 狀態更新**——GitHub
   `ShareLab-SII/VA-Judger` 自 2026-08-20 起已釋出 project page、論文、
   基礎程式碼、**checkpoints 與 VA-Judger-Bench**（SFT 訓練程式碼與
@@ -635,7 +635,7 @@
   （wan30.video 10-16／atlascloud 08-26 再核一致，「Wan 2.7 開源」
   仍屬低權威誤報）；Wan-Animate-2 repo id
   `Wan-AI/Wan2.2-Animate-2-14B`（Apache-2.0）無變化；阿里下一代
-  影片模型 11 月窗口 T-5（11-30 關閉）仍無名仍無名稱／規格／權重
+  影片模型 11 月窗口 T-5（11-30 關閉）仍無名稱／規格／權重
   （阿里 11-12 云栖官方總結稿亦未提新影片模型）；Qwen-Image
   2.1／2.1-Turbo 仍 Qwen Research License（QwenLM repo 直查），
   3.1 hosted-only「今年稍後推出」，紅線不變；GenRM-Flow 仍僅
@@ -1032,7 +1032,7 @@
   480B 權重（Higgsfield 2026-11-25 公告「open weights coming
   soon」、magi2.cc 11-26 核查仍「未發布、無日期」）——現仍
   hosted API-only 不可蒸餾，紅線與蒸餾盤點結論不變；若日後權重
-  真釋出且授權 permissive，蒸餾盤點須重開，隨 watchlist 覆核。
+  真釋出且授權 permissive，蒸餾盤點盤點須重開，隨 watchlist 覆核。
   2026-11-27 第二十五輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 2026-11-27 直核（HTTP 200）仍「Not yet;
   Sand.ai plans to」（480B 權重與技術報告未發布、無日期），
@@ -1062,7 +1062,7 @@
   上，teacher＝Wan 2.2、data-free 不依賴任何紅線模型輸出，全鏈乾淨，
   立為 P1a 之後的 few-step 加速候選**。工程保留：HyperFlow 僅於 H200
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
-  RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
+  RTX 4090 驗驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
   LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
@@ -1167,7 +1167,7 @@
   T2V Wan 3.0 ~1175 守第一（AA 官方快照 11-10 讀數
   1175±12／9,201、findandfeed 11-22 快照 1175、hamidun 11-21
   快照 1175，三源一致；11-28 一篇二手文稱 1182，單源無票數
-  未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
+  未未驗，僅記待覈）；I2V MAGI-2 1163±14／5,943 守第一（AA
   官方快照 10-30 逐字同，第六度同讀數）、Seedance 2.5 1158
   第二、Utopai X 1148 第三——全無 delta。
   紅線與蒸餾盤點結論不變。
@@ -1301,7 +1301,7 @@
 ## 發布策略
 
 - 自研微調權重（DPO LoRA、audio DiT、extend/4K 模組）以 **Apache-2.0** 發布於
-  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規規範（訓練資料來源、
+  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規範（訓練資料來源、
   評測分數、限制與合規聲明）。
 - 第三方權重（Wan 2.2、Qwen-Image 等）不轉售不重新打包，使用者自行下載
   （`scripts/download_weights.sh`），權重授權各自保留。
