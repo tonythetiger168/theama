@@ -44,7 +44,7 @@
 
 ## Watchlist（上游釋出追蹤）
 
-最近核查：**2026-11-29**（第四十六輪）。
+最近核查：**2026-11-29**（第四十八輪）。
 
 - **Wan-Animate-2-14B**（Apache-2.0）— M6a 底座候選，已寫入
   `configs/theama_base.yaml`。repo id 已核對：`Wan-AI/Wan2.2-Animate-2-14B`
@@ -348,6 +348,30 @@
   _at 仍 2026-08-08T06:27:43Z；Wan2.2 pushed 仍 2
   026-09-21T06:16:22Z・19012★——星數 +5 遙測僅記非
   delta）。骨幹續用 Wan 2.2。
+  2026-11-29 第四十七輪（每數輪抽查節奏第三十抽）
+  ：Wan 3.x 仍 API-only（api.github.com 匿名 REST
+  直核 Wan-Video org 六 repos 名單同集無 3.x——push
+  ed 排序序 Wan2.2／Wan-Animate-2／Wan-Dancer／Wan
+  -skills／Wan2.1／diffusers，與第四十六輪逐字同；
+  `AlibabaCloud-Official/Wan3.0` contents 仍僅 LIC
+  ENSE 11357B＋README.md 3017B——匿名 REST 餘額 46/
+  60 未觸頂）。Wan-Animate-2 repo id 覆核無變化（i
+  d 1299061372，393★／Apache-2.0，pushed_at 仍 202
+  6-08-08T06:27:43Z；Wan2.2 pushed 仍 2026-09-21T0
+  6:16:22Z・19015★——星數 +3 遙測僅記非 delta）。骨
+  幹續用 Wan 2.2。
+  2026-11-29 第四十八輪（每數輪抽查節奏第卅一抽）
+  ：Wan 3.x 仍 API-only（api.github.com 匿名 REST
+  直核 Wan-Video org 六 repos 名單同集無 3.x——push
+  ed 排序序 Wan2.2／Wan-Animate-2／Wan-Dancer／Wan
+  -skills／Wan2.1／diffusers，與第四十七輪逐字同；
+  `AlibabaCloud-Official/Wan3.0` contents 仍僅 LIC
+  ENSE 11357B＋README.md 3017B——匿名 REST 餘額 57/
+  60 未觸頂）。Wan-Animate-2 repo id 覆核無變化（i
+  d 1299061372，393★／Apache-2.0，pushed_at 仍 202
+  6-08-08T06:27:43Z；Wan2.2 pushed 仍 2026-09-21T0
+  6:16:22Z・19017★——星數 +2 遙測僅記非 delta）。骨
+  幹續用 Wan 2.2。
 - **Qwen-Image 新版** — **Qwen-Image-2.1（7B，2026-09-20）統一 T2I+編輯+原生 RGBA，
   但為 Qwen Research License（非商用）→ 紅線確認，不碰**；2.1-Turbo（2026-10-09，8-step）
   同授權。Qwen-Image-3.0 為 hosted-only。Apache-2.0 線最新仍是
@@ -600,6 +624,27 @@
   age 主 repo 靜止於 2026-02-10。2.1／2.1-Turbo
   研究授權紅線不變、2512 仍唯一 Apache-2.0 商用線
   。M7a 選型不變。
+  2026-11-29 第四十七輪：覆核無變化——QwenLM org to
+  p-15 pushed 仍全 code／工具線（qwen-code 推進至
+  2026-11-29T16:44:37Z 屬 code 線非 image 線非 del
+  ta、Qwen-Live-Delivery-Plugin 11-28、qwen-code-d
+  ocs 11-28、qwen-code-action 11-26、FlashQLA 11-2
+  5、Qwen-Live-Harness 11-23）無 image 線新貨；Qwe
+  n-Image-2.1 repo pushed_at 仍 2026-10-14T10:08:2
+  5Z（2287★ 持平）；Qwen-Image 主 repo 靜止於 2026
+  -02-10。2.1／2.1-Turbo 研究授權紅線不變、2512 仍
+  唯一 Apache-2.0 商用線。M7a 選型不變。
+  2026-11-29 第四十八輪：覆核無變化——QwenLM org to
+  p-15 pushed 仍全 code／工具線（qwen-code 推進至
+  2026-11-29T19:00:45Z 屬 code 線非 image 線非 del
+  ta、Qwen-Live-Delivery-Plugin 11-28、qwen-code-d
+  ocs 11-28、qwen-code-action 11-26、FlashQLA 11-2
+  5、Qwen-Live-Harness 11-23）無 image 線新貨；Qwe
+  n-Image-2.1 repo pushed_at 仍 2026-10-14T10:08:2
+  5Z（2288★——+1 遙測僅記非 delta）；Qwen-Image 主
+  repo 靜止於 2026-02-10。2.1／2.1-Turbo 研究授權
+  紅線不變、2512 仍唯一 Apache-2.0 商用線。M7a 選
+  型不變。
 - **開源 video reward 新模型** — awesome-rm-for-video-generation（2026-10 更新）新增
   AesRM（專家標註美學 RM，base + CoT 變體）、UnifiedReward-Flex、GT-SVJ（self-supervised
   judge）等；授權與權重可得性未逐一核實，VideoReward 仍為首選，暫不加第二把尺。
@@ -1102,6 +1147,30 @@
   en/VA-Judger` 係誤猜路徑 404，正確 slug 為 `Sha
   reLab-SII/VA-Judger`，勿誤判下架）。VideoReward
   首選不變。
+  2026-11-29 第四十七輪：awesome-rm 覆核無變化（id
+  1202266137，7★／CC0-1.0，pushed 仍 2026-10-06T08
+  :30:55Z）、RewardVerse 仍 2026-11-04T06:48:22Z（
+  6★；id 1376655980）無後續；GenVidCritic repo pus
+  hed_at 仍 2026-11-27T08:35:42Z（id 1450090655，1
+  ★／Apache-2.0）。GenVidCritic-4B HF 覆核（hf-mir
+  ror.com）五項全同——lastModified 仍 2026-11-27T08
+  :48:21Z、tags 仍無 license 項、cardData.license
+  仍 None、未 gated、19 檔——保守結論不變；VA-Judge
+  r apache-2.0 結案態覆核穩定（lastModified 仍 202
+  6-08-20T14:01:47Z・33 檔未 gated）。VideoReward
+  首選不變。
+  2026-11-29 第四十八輪：awesome-rm 覆核無變化（id
+  1202266137，7★／CC0-1.0，pushed 仍 2026-10-06T08
+  :30:55Z）、RewardVerse 仍 2026-11-04T06:48:22Z（
+  6★；id 1376655980）無後續；GenVidCritic repo pus
+  hed_at 仍 2026-11-27T08:35:42Z（id 1450090655，1
+  ★／Apache-2.0）。GenVidCritic-4B HF 覆核（hf-mir
+  ror.com）五項全同——lastModified 仍 2026-11-27T08
+  :48:21Z、tags 仍無 license 項、cardData.license
+  仍 None、未 gated、19 檔——保守結論不變；VA-Judge
+  r apache-2.0 結案態覆核穩定（`ShareLab-SII/VA-Ju
+  dger` lastModified 仍 2026-08-20T14:01:47Z・33
+  檔未 gated）。VideoReward 首選不變。
 - **AV leaderboard（Artificial Analysis Video Arena with-audio）現況**
   （2026-11-27 即時核查更新；M5 品質目標的對標板）——**T2V w/audio**
   （11-13 快照）：Wan 3.0 第一（Elo 1175）、Utopai X（H3 post-train）
@@ -1600,7 +1669,7 @@
   HTTP 308（-L 跟轉址後 HTTP 200・317690B，然僅 N
   ext.js 空殼無排行榜數據）、/text-to-video 與 /i
   mage-to-video 仍 HTTP 000 exit 35——十七輪以來首
-  見非全滅，實質數據仍不可得，快照源間接覆核續行
+  見非全滅，實質數據仍不可得（同日補二已發現 /video/leaderboard/* 新有效路徑——第四十七輪起轉第一手直核主通道），快照源間接覆核續行
   ：T2V Wan 3.0 守第一（benchmarklist 11-18 彙整
   快照讀 1174 同前、getmegabrain 11-19 讀 1174、1
   1-24 二手彙整 top-six 以 Wan 3.0 ~1175 居首——同
@@ -1613,6 +1682,62 @@
   同集；benchmarklist 11-15 I2V 快照 Seedance 2.5
   1161 居首之已知分歧續追、以官方快照為準）——全無
   delta。紅線與蒸餾盤點結論不變。
+  2026-11-29 第四十七輪順帶覆核：MAGI-2 flagship
+  開源動向無變化——magi2.cc 直核（HTTP 200，171857B
+  ——位元組數通道連七度同讀，以 FAQ 文字為準勿以 si
+  ze 誤判）FAQ 仍「Not yet. Sand.ai says it will o
+  pen-source Magi 2 AI and publish a technical rep
+  ort」（逐字同前）；GitHub `SandAI-org/MAGI-2-pre
+  view` 905★（較第四十六輪 904 +1——星數遙測僅記非
+  delta）、pushed 仍 2026-08-06T11:44:20Z，HF `san
+  d-ai/MAGI-2-preview` lastModified 仍 2026-08-05T
+  09:15:12Z、89 檔未 gated；同 org MagiAttention／
+  MagiCompiler pushed 不變屬 kernel／編譯器線非開
+  權重訊號，僅記非 delta；Blackwell 兩 repo 以 id
+  直核無新推（id 1473896376 仍 2026-11-27T04:11:58
+  Z；id 1334408289 仍 2026-08-14T17:11:27Z）。AA
+  新主通道首輪落地：/video/leaderboard/text-to-vid
+  eo 直拉 HTTP 200・1969196B（位元組數第二度同讀）
+  ，RSC payload 內嵌完整榜單第一手直核——T2V 主板 W
+  an 3.0 1175±12／9,201 守第一（官方 FAQ 句逐字同
+  「Wan 3.0 currently leads AA-Video-T2V v2.1 with
+  an Elo score of 1175」；Utopai X 1173±12／8,573
+  第二、MiniMax H3 (768p) 1164±12／9,362 第三、MAG
+  I-2 1150±13／5,441 第七——與 pass-118 補二同路徑
+  讀數及官方快照全同）；/video/leaderboard/image-t
+  o-video 直拉 TLS 握手失敗（exit 35，本輪五試全滅
+  ），改 web 通道第一手直核——I2V 主板 MAGI-2 1163±
+  14／5,943 守第一（第十九度同讀數，Dreamina Seeda
+  nce 2.5 1158±14／7,384 第二）——11-28 二手文 1182
+  說由第一手主板讀數 1175 直接否證，單源未驗結案僅
+  記；round-46「實質數據仍不可得」句隨本輪順修——全
+  無 delta。紅線與蒸餾盤點結論不變。
+  2026-11-29 第四十八輪順帶覆核：MAGI-2 flagship
+  開源動向無變化——magi2.cc 直核（HTTP 200，171857B
+  ——位元組數通道連八度同讀，以 FAQ 文字為準勿以 si
+  ze 誤判）FAQ 仍「Not yet. Sand.ai says it will o
+  pen-source Magi 2 AI and publish a technical rep
+  ort」（逐字同前）；GitHub `SandAI-org/MAGI-2-pre
+  view` 905★ 持平（星數遙測僅記非 delta）、pushed
+  仍 2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-prev
+  iew` lastModified 仍 2026-08-05T09:15:12Z、89 檔
+  未 gated；同 org MagiAttention（2026-11-28T15:38
+  :19Z）／MagiCompiler（2026-11-28T07:26:53Z）push
+  ed 不變屬 kernel／編譯器線非開權重訊號，僅記非 d
+  elta；Blackwell 兩 repo 以 id 直核無新推（id 147
+  3896376 仍 2026-11-27T04:11:58Z；id 1334408289
+  仍 2026-08-14T17:11:27Z）。AA 新主通道第二輪落地
+  ：/video/leaderboard/text-to-video 直拉 HTTP 200
+  ・1968932B、/video/leaderboard/image-to-video 直
+  拉 HTTP 200・2017412B（本輪雙路徑皆通，I2V 前輪
+  TLS 全滅已復），RSC payload 內嵌完整榜單第一手直
+  核——T2V 主板 Wan 3.0 1175±12／9,201 守第一（Utop
+  ai X 1173±12／8,573 第二、MiniMax H3 (768p) 1164
+  ±12 第三）；I2V 主板 MAGI-2 1163±14／5,943 守第
+  一（第二十度同讀數，Dreamina Seedance 2.5 第二）
+  ——舊路徑 /text-to-video 仍 404、/video 與 /text-
+  to-video/arena 仍 200・317690B 空殼——全無 delta
+  。紅線與蒸餾盤點結論不變。
 
 ## 發布策略
 
