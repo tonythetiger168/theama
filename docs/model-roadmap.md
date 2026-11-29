@@ -688,7 +688,7 @@
   P1a／M2 配方。同輪補方法參考 **PAVRM**（arXiv 2511.21541v3，
   CVPR 2026 Findings）：video generation model 直接當 latent reward
   model（對部分去噪樣本於 latent 空間打分、免 decode，stratified
-  timestep 評估），與 P1a pair latent cache 形態相容；授權未核實。
+  timestep 評估），與 P1a pair latent cache 形狀相容；授權未核實。
   Wan-Animate-2 repo id／Wan 3.x API-only／阿里下一代模型 11 月窗口
   倒數仍無發布／Qwen-Image 紅線，本輪覆核無變化。
   2026-11-25 第十輪：**VA-Judger checkpoint 授權二次核查失敗**——
