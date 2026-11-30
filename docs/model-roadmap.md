@@ -1437,6 +1437,17 @@
   無變化——magi2.cc 直核（HTTP 200）FAQ 仍「Not yet. Sand.ai
   says it will open-source Magi 2 AI and publish a technical
   report」（480B 權重與技術報告未發布、無日期；MAGI-2
+  Preview 114B Apache-2.0 仍為唯一開權重線）。**AA 即時頁
+  恢復——連三輪失敗後本輪 T2V／I2V 兩頁皆直拉成功**：
+  I2V MAGI-2 1163±14／5,943 逐字同 11-27 讀數守第一
+  （舊讀數正式驗真、「待驗」解除），Seedance 2.5
+  1158±14／7,384 第二、Utopai X 1148±13／7,777 第三；
+  T2V Wan 3.0 1175±12／9,201 守第一無 delta。紅線與
+  蒸餾盤點結論不變。
+  2026-11-28 第二十九輪順帶覆核：MAGI-2 flagship 開源動向
+  無變化——magi2.cc 直核（HTTP 200）FAQ 仍「Not yet. Sand.ai
+  says it will open-source Magi 2 AI and publish a technical
+  report」（480B 權重與技術報告未發布、無日期；MAGI-2
   Preview 114B Apache-2.0 仍為唯一開權重線，GitHub
   SandAI-org/MAGI-2-preview 最新 commit 仍 2026-08-06）。
   **AA 即時頁本輪兩頁拉取再度失敗**（web_open_url internal
