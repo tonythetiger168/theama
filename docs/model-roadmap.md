@@ -69,7 +69,7 @@
   若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
-  公告或公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
+  公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
   （2026-11 上旬至中旬的獨立核查）一致，無變化。
   2026-11-25 第六輪覆核：11 月窗口剩最後五天，中英文檢索仍僅見
   2026-09-22 雲棲預告原文的轉載，無發布公告或權重；Wan 3.x API-only
@@ -458,7 +458,7 @@
   專攻 UI／資訊圖／海報等**文字密集型設計**的 T2I：原生 RGBA、12 steps
   CFG 1.0、2048²，另有 Design-Layer 圖層拆解姊妹模型（同 MIT）。
   Artificial Analysis：UI/UX Design 類開權重第一（Elo 1082，全類 17/81），
-  Layout 與 Text Rendering 均為開權重第一；總榜中段（約 45/160）。
+  Layout 與 Text Rendering 均為開為開權重第一；總榜中段（約 45/160）。
   對本專案的意義：M7a 除 Qwen-Image-2512（品質）＋ Z-Image Turbo（快速）
   之外的第三條合法授權路徑候選，其強項（文字渲染）正是 cjk_t2i_v1 seed
   的量測目標。保留事項：官方驗證配置為單卡 80 GiB（文字編碼器約 34 GB，
@@ -471,7 +471,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -796,7 +796,7 @@
   LoRA 後訓練驗證其 reward 可提升生成品質，惟 policy 實驗用 LTX-2（紅線模型）——
   僅取 reward 方法論參考，不碰其權重與輸出。同清單再補 **Omni-Judge**（2026，
   以 omni-modal LLM 做 text-conditioned A/V 生成的 CoT judge，覆蓋感知品質與
-  跨模態對齊維度），同列觀察，授觀察，授權／權重未核實。另記上游營運訊號：
+  跨模態對齊維度），同列觀察，授權／權重未核實。另記上游營運訊號：
   Wan2.2-Animate 官方 HF Space 已 401 下線（2026-11-16 確認；ModelScope Studio
   與社群 ZeroGPU Space 仍在）——M6a 走自架權重路線，不受影響。
   Wan-Animate-2 repo id／Wan 3.x API-only／Qwen-Image 紅線三項本輪覆核無變化。
@@ -981,7 +981,14 @@
   7★）無更新；開源 video reward 新模型搜尋無訊號（11 月
   無新 video RM 發布）。**VA-Judger checkpoint 授權第七次
   核查仍失敗**（HF API 自沙箱持續 HTTP 000），維持「使用者
-  代查 model card license tag」待辦。**弱訊號入冊
+  代查 model card license tag」待辦。VideoReward 首選
+  不變，P1a 配方不變。
+  2026-11-27 第二十二輪：awesome-rm-for-video-generation
+  pushed_at 仍 2026-10-06T08:30:55Z（api.github.com 直核，
+  7★）無更新；開源 video reward 新模型搜尋無訊號（11 月
+  下旬仍無新 video RM 發布）。**VA-Judger checkpoint 授權
+  第八次核查仍失敗**（HF API 自沙箱持續 HTTP 000），維持
+  「使用者代查 model card license tag」待辦。**弱訊號入冊
   裁定**（pass-58 雙邊記憶列名「到點再議」）：**GenVidCritic**
   （`notyourkev/GenVidCritic`，1★，created＝pushed
   2026-11-08 無後續活動）與 **RewardVerse**
@@ -1045,7 +1052,7 @@
   （僅附 BASE_MODEL_LICENSE Apache-2.0 全文，GitHub repo
   掛 Apache-2.0）——保守處理：授權鏈實質完整但建議作者
   補 tag。訓練 2,474 支影片三 epoch；推理需 CUDA BF16＋
-  FFmpeg、2 FPS ≤64 幀、純視覺無音覺無音訊。**與 VideoReward
+  FFmpeg、2 FPS ≤64 幀、純視覺無音訊。**與 VideoReward
   同場對比**（官方 leaderboard CSV，14 模型 × 8 benchmark）：
   VGIF SRCC 三維全勝（Cin 0.620 vs 0.167／IF 0.573 vs
   0.405／Motion 0.463 vs 0.029）＋VS-Bench-v2／VideoPhy2
@@ -1811,7 +1818,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed 仍
   2026-11-28T15:38:19Z、MagiCompiler 仍 2026-11-28T07:26:53Z 屬注意力
-  kernel／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
+  kernel／編譯器線非開kernel／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
   覆核無新推（Abbara 全名覆核 `Abbara/MAGI-2-preview-2gpu` id 1473896376
   pushed 仍 2026-11-27T04:11:58Z；blackwell id 1334408289 pushed 仍
   2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十四輪直拉失敗**（/text-to-video
@@ -1869,7 +1876,7 @@
   F `sand-ai/MAGI-2-preview` lastModified 仍 2026
   -08-05T09:15:12Z、89 檔未 gated；同 org MagiAtt
   ention／MagiCompiler pushed 不變屬 kernel／編譯
-  器線非開開權重訊號，僅記非 delta；Blackwell 兩 re
+  器線非開權重訊號，僅記非 delta；Blackwell 兩 re
   po 以 id 直核無新推（id 1473896376 仍 2026-11-2
   7T04:11:58Z；id 1334408289 仍 2026-08-14T17:11:
   27Z——兩 repo 名猜徑 404 勿用，以 /repositories/
@@ -2136,7 +2143,7 @@
 ## 發布策略
 
 - 自研微調權重（DPO LoRA、audio DiT、extend/4K 模組）以 **Apache-2.0** 發布於
-  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規規範（訓練資料來源、
+  Hugging Face `chienhsinlin` namespace，模型卡遵循 HF model card 規範（訓練資料來源、
   評測分數、限制與合規聲明）。
 - 第三方權重（Wan 2.2、Qwen-Image 等）不轉售不重新打包，使用者自行下載
   （`scripts/download_weights.sh`），權重授權各自保留。
