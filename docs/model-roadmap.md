@@ -1836,7 +1836,7 @@
   ★（較第四十三輪 900 +2——星數遙測僅記非 delta）、pushed 仍 2026-08-06T11:44
   :20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍 2026-08-05T09:15:12Z、89
   檔未 gated；同 org MagiAttention pushed 仍 2026-11-28T15:38:19Z、MagiCompi
-  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開權重訊號，僅記非
+  ler 仍 2026-11-28T07:26:53Z 屬注意力 kernel／編譯器線非開權重開權重訊號，僅記非
   delta；Blackwell 移植足跡兩 repo 覆核無新推（`Abbara/MAGI-2-preview-2gpu`
   id 1473896376 pushed 仍 2026-11-27T04:11:58Z；blackwell id 1334408289 push
   ed 仍 2026-08-14T17:11:27Z）。**AA 即時頁本側連續第十五輪直拉失敗**（/text
@@ -1844,7 +1844,7 @@
   exit 35——全域自沙箱不可達，快照源間接覆核）：T2V Wan 3.0 守第一——AA 官方 T
   2V 頁搜尋快照讀數與前版逐字同 1175（Elo 序 Wan 3.0 1175／Utopai X 1173／Mi
   niMax H3 (768p) 1164／Hyperflow H3 1156；benchmarklist 11-18 彙整快照讀 11
-  74——點估計 ±1 屬 AA 每小時重算、區間重區間重疊，遙測僅記非 delta；11-28 二手文 1
+  74——點估計 ±1 屬 AA 每小時重算、區間重疊，遙測僅記非 delta；11-28 二手文 1
   182 說本輪搜尋未再現，仍單源無票數未驗僅記待覈）；I2V MAGI-2 守第一——AA 官
   方快照逐字同 1163（第十六度同讀數），二手旁證同集——全無 delta。紅線與蒸餾
   盤點結論不變。
@@ -1876,7 +1876,7 @@
   F `sand-ai/MAGI-2-preview` lastModified 仍 2026
   -08-05T09:15:12Z、89 檔未 gated；同 org MagiAtt
   ention／MagiCompiler pushed 不變屬 kernel／編譯
-  器線非開權重訊號，僅記非 delta；Blackwell 兩 re
+  器線非開權重開權重訊號，僅記非 delta；Blackwell 兩 re
   po 以 id 直核無新推（id 1473896376 仍 2026-11-2
   7T04:11:58Z；id 1334408289 仍 2026-08-14T17:11:
   27Z——兩 repo 名猜徑 404 勿用，以 /repositories/
@@ -1939,7 +1939,7 @@
   iew` lastModified 仍 2026-08-05T09:15:12Z、89 檔
   未 gated；同 org MagiAttention（2026-11-28T15:38
   :19Z）／MagiCompiler（2026-11-28T07:26:53Z）push
-  ed 不變屬 kernel／編譯器線非開權重開權重訊號，僅記非 d
+  ed 不變屬 kernel／編譯器線非開權重訊號，僅記非 d
   elta；Blackwell 兩 repo 以 id 直核無新推（id 147
   3896376 仍 2026-11-27T04:11:58Z；id 1334408289
   仍 2026-08-14T17:11:27Z）。AA 新主通道第二輪落地
