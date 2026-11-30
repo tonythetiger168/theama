@@ -66,7 +66,7 @@
   （長時一致性、精準掌控人物／場景／鏡頭、導演級敘事理解）；名稱未公布
   （Wan 3.5／Wan 4 皆外界猜測），是否開權重未知。截至本輪檢索仍未見發布
   （2026-11-09 第三方核查 Model Studio 新模型列表與 Wan-AI HF 均無新模型）。
-  若最終開權重且授權相容，列為骨幹再評估觸發發點；續盯 Model Studio 新模型
+  若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
   公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
@@ -471,7 +471,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -1518,7 +1518,7 @@
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
   RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
-  LongCat-Video-Avatar 1.6「凍結底座結底座＋獨立 LoRA 分支組合」同構。
+  LongCat-Video-Avatar 1.6「凍結底座凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 直核仍「Not yet; Sand.ai plans to」
   （480B 權重與技術報告未發布、無日期；MAGI-2 Preview
@@ -1796,7 +1796,7 @@
   2026-08-06T11:44:20Z，HF `sand-ai/MAGI-2-preview` lastModified 仍
   2026-08-05T09:15:12Z、89 檔未 gated；同 org MagiAttention pushed 仍
   2026-11-28T15:38:19Z、MagiCompiler 仍 2026-11-28T07:26:53Z 屬注意力
-  kernel／編譯器線非開權重開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
+  kernel／編譯器線非開權重訊號，僅記非 delta；Blackwell 移植足跡兩 repo
   覆核無新推（Abbara id 1473896376 pushed 仍 2026-11-27T04:11:58Z；
   blackwell id 1334408289 pushed 仍 2026-08-14T17:11:27Z）。**AA 即時頁
   本側連續第十三輪直拉失敗**（T2V 基礎路徑與五候選新路徑（/text-to-video
