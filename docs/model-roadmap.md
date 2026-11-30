@@ -66,10 +66,10 @@
   （長時一致性、精準掌控人物／場景／鏡頭、導演級敘事理解）；名稱未公布
   （Wan 3.5／Wan 4 皆外界猜測），是否開權重未知。截至本輪檢索仍未見發布
   （2026-11-09 第三方核查 Model Studio 新模型列表與 Wan-AI HF 均無新模型）。
-  若最終開權重且授權相容，列為骨幹再評估觸發發點；續盯 Model Studio 新模型
+  若最終開權重且授權相容，列為骨幹再評估觸發點；續盯 Model Studio 新模型
   列表、Wan-AI HF、Wan-Video GitHub。
   2026-11-25 第五輪覆核：11 月窗口進入最後一週，中英文檢索仍無發布
-  公告或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
+  公告或或權重，維持「未發布、續盯」；Wan 3.x API-only 多方來源
   （2026-11 上旬至中旬的獨立核查）一致，無變化。
   2026-11-25 第六輪覆核：11 月窗口剩最後五天，中英文檢索仍僅見
   2026-09-22 雲棲預告原文的轉載，無發布公告或權重；Wan 3.x API-only
@@ -471,7 +471,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -843,7 +843,7 @@
   2611.18822v2，2026-11-18）——frozen 底座上的雙分支後訓練：GRPO
   LoRA（多 reward 提升表情／動作自然度）＋ DMD→OPSD on-policy
   self-distillation LoRA（長影片抗自回歸漂移），推理時兩 adapter 聯合
-  啟用、底座不動。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
+  啟用、底座不動。「凍結底座結底座＋獨立 LoRA 分支再組合」的形態直接對應
   M6a／M6b 的後訓練與長時穩定需求（亦與本專案 P1a LoRA-DPO 的工程
   路線同構），列方法參考；授權未核實（1.5 自稱 open-source，1.6 待查）。
   **FlowPortrait** 補 hard id——arXiv 2603.00159（JHU，2026-02）：
@@ -925,7 +925,7 @@
   **Reward Forcing**（reward-guided DMD 串流蒸餾，以 VLM reward
   把 few-step student 偏向高動態樣本——M6b 串流線方法參考）、
   **RewardDance**（reward scaling 研究：judge 換更大生成式 VLM
-  的規模律與抗 hacking 魯棒性）。四者授者授權／權重可得性均未核實，
+  的規模律與抗 hacking 魯棒性）。四者授權／權重可得性均未核實，
   VideoReward 首選不變，維持觀察、不改 P1a 配方。
   2026-11-26 第十六輪：兩筆升級觀察。① **VA-Judger**
   從「授權未核實」升級為「成品已上架」——GitHub
@@ -1909,7 +1909,7 @@
   d-ai/MAGI-2-preview` lastModified 仍 2026-08-05T
   09:15:12Z、89 檔未 gated；同 org MagiAttention／
   MagiCompiler pushed 不變屬 kernel／編譯器線非開
-  權重訊號，僅記非 delta；Blackwell 兩 repo 以 id
+  權重權重訊號，僅記非 delta；Blackwell 兩 repo 以 id
   直核無新推（id 1473896376 仍 2026-11-27T04:11:58
   Z；id 1334408289 仍 2026-08-14T17:11:27Z）。AA
   新主通道首輪落地：/video/leaderboard/text-to-vid
@@ -2017,7 +2017,7 @@
   2026-08-05T09:15:12Z、89 檔未 gated（hf-mirror 覆核——
   主站不可達見 reward 段）；MagiAttention 最新 commit
   2026-11-21T08:22:29Z／MagiCompiler 2026-11-28T07:26:29Z
-  屬 kernel／編譯器線非開權重訊號，僅記非 delta；
+  屬 kernel／編譯器線非開權重開權重訊號，僅記非 delta；
   Blackwell 兩 repo 無新推（Abbara id 1473896376 最新
   commit 仍 2026-11-27T04:11:57Z；blackwell id 1334408289
   pushed 仍 2026-08-14T17:11:27Z）。AA 主通道連二輪全滅
