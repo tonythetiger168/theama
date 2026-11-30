@@ -1033,7 +1033,7 @@
   BASE_MODEL_LICENSE 為 Apache-2.0（Qwen3.5 底座，非紅線
   Qwen2.1 系）。VGIF val（611 支）上 instruction following
   Spearman 由 zero-shot Qwen3.5-4B 的 0.288→0.573。**意義：
-  VideoReward 之外首個訓練碼＋權重＋Apache-2.0 全開的
+  VideoReward 之外首個訓練碼碼＋權重＋Apache-2.0 全開的
   video RM 候選**，列觀察待深讀（model card 授權 tag／與
   VideoReward 相關性對比）；P1a 配方與 VideoReward 首選
   暫不變。**VA-Judger checkpoint 授權第十一次核查仍失敗**
@@ -1518,7 +1518,7 @@
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
   RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
-  LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
+  LongCat-Video-Avatar 1.6「凍結底座結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 直核仍「Not yet; Sand.ai plans to」
   （480B 權重與技術報告未發布、無日期；MAGI-2 Preview
@@ -1730,7 +1730,7 @@
   11-10／I2V 頁 10-30）：T2V #22（1040±12／8,762）／I2V #30
   （967±15／4,818）——**Preview 遠弱於 flagship 首次量化
   （T2V −110／I2V −196 Elo）**。114B＋8×Hopper 非本專案底座料，
-  骨幹 Wan 2.2 不變，僅列 M2 joint-AV 架構參考（文件層核查，
+  骨幹 Wan 2.2 不不變，僅列 M2 joint-AV 架構參考（文件層核查，
   未下載未跑權重）。
   2026-11-29 第三十九輪順帶覆核：MAGI-2 flagship 開源動向無變化——magi2.cc 直
   核（HTTP 200，171857B——位元組數通道第六度同讀，以 FAQ 文字為準勿以 size 誤
@@ -1844,7 +1844,7 @@
   exit 35——全域自沙箱不可達，快照源間接覆核）：T2V Wan 3.0 守第一——AA 官方 T
   2V 頁搜尋快照讀數與前版逐字同 1175（Elo 序 Wan 3.0 1175／Utopai X 1173／Mi
   niMax H3 (768p) 1164／Hyperflow H3 1156；benchmarklist 11-18 彙整快照讀 11
-  74——點估計 ±1 屬 AA 每小時重算、區間重疊，遙測僅記非 delta；11-28 二手文 1
+  74——點估計 ±1 屬 AA 每小時重算、區間重區間重疊，遙測僅記非 delta；11-28 二手文 1
   182 說本輪搜尋未再現，仍單源無票數未驗僅記待覈）；I2V MAGI-2 守第一——AA 官
   方快照逐字同 1163（第十六度同讀數），二手旁證同集——全無 delta。紅線與蒸餾
   盤點結論不變。
@@ -1939,7 +1939,7 @@
   iew` lastModified 仍 2026-08-05T09:15:12Z、89 檔
   未 gated；同 org MagiAttention（2026-11-28T15:38
   :19Z）／MagiCompiler（2026-11-28T07:26:53Z）push
-  ed 不變屬 kernel／編譯器線非開權重訊號，僅記非 d
+  ed 不變屬 kernel／編譯器線非開權重開權重訊號，僅記非 d
   elta；Blackwell 兩 repo 以 id 直核無新推（id 147
   3896376 仍 2026-11-27T04:11:58Z；id 1334408289
   仍 2026-08-14T17:11:27Z）。AA 新主通道第二輪落地
