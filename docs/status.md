@@ -30,6 +30,38 @@ syntax / header contract / wiring coverage) and docs-structure tests
 consistency / balanced code fences / session-state header schema /
 SAVE-protocol headings).
 
+## RunPod run 2026-11-30 (A40): PR #9 `wan_blocks` A/B smoke (issue #4 re-run)
+
+| Item | Value |
+|---|---|
+| Pod | `5m01s8wjx595im`, secure, CA-MTL-1, A40 48 GB, $0.59/hr — **deleted** 2026-11-30 20:45:39 UTC (absent from pod list afterwards) |
+| Approval / cost | Tony in-thread 2026-11-30, $2 cap; pod ~5 min, ≈ **$0.05** |
+| Commit | `3bfe7c8` (PR #9 head); volume `theama-m2` kept (old `smoke_out` moved to `smoke_out_prev_<timestamp>`) |
+| CPU suite on pod | 663 passed, 30 skipped |
+| Markers | `M2_DAC_SMOKE_OK`, `M2_WAN_SMOKE_OK`, `M2_RUNPOD_SMOKE_OK`; `M2_WAN_SMOKE_OK` for ab_A/B/C; all exit 0 |
+| Local results | `C:\Users\chien\aios\theama\results\runpod\m2-ab-pr9\` on trinity (`run-summary.md`, `smoke_out\`, tgz; not committed) |
+
+All variants: `--bridge-location wan_blocks`, blocks `[14, 29]`, LoRA 8/16,
+`--latent-frames 3`, bf16, Wan frozen, 100,352 trainable params, 4 of 8 bridge
+tensors updated (LoRA B zero-init).
+
+| Variant | loss | audio | video | grad norm | peak GiB alloc / reserved | t_audio_mean |
+|---|---|---|---|---|---|---|
+| A baseline (`norm_video_kv`) | 4.656 | 2.516 | 2.141 | 0.551 | 9.544 / 9.563 | 0.670 |
+| B `qk_norm` | 4.813 | 2.406 | 2.391 | 0.500 | 9.534 / 9.565 | 0.774 |
+| C `time_rope` + `qk_norm` | 4.906 | 2.656 | 2.250 | 0.754 | 9.534 / 9.565 | 0.356 |
+
+Reading: **issue #4 red flag cleared** — audio loss 79.0 → 2.5 and grad norm
+94 → 0.55 with `norm_video_kv` alone (same scale as the external path). All
+three variants are stable, finite and memory-flat; the new options add no
+memory and, in the LoRA bridge phase, no trainable parameters (`time_rope` is
+parameter-free; the `qk_norm` scales stay at their init of 1 because only the
+`out_proj` LoRA trains). Loss differences between variants are **not**
+meaningful: the smoke seeded only its tensor generator, so each variant drew
+different flow-match timesteps (t_audio_mean column). Fixed afterwards in PR #9
+(`run_wan_smoke` now seeds the global RNG; regression test added). Whether
+`time_rope` improves A/V sync can only be measured after training on real data.
+
 ## RunPod run 2026-11-26/27 (A40): full 50-prompt M1 generation
 
 | Item | Value |
@@ -239,6 +271,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    off. When the GPU re-run is approved, run it twice: as is, then with
    `--bridge-time-rope --bridge-qk-norm --latent-frames 3`, and compare audio
    loss / grad norm / peak memory. Use `time_rope` for the real bridge-warmup.
+   **GPU A/B ran 2026-11-30 (PASSED, see the run section below): the issue #4
+   red flag is cleared** (baseline audio loss 2.52 / grad norm 0.55, back at
+   external-path scale). Bridge-warmup is unblocked on the code side; it now
+   needs real licensed AV data.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every

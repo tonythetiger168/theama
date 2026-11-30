@@ -330,3 +330,22 @@ def test_yaml_kwargs_and_smoke_cli_expose_the_flags():
     assert args.bridge_time_rope is True and args.bridge_qk_norm is True
     default = module.build_parser().parse_args(["wan", "--out", "x"])
     assert default.bridge_time_rope is False and default.bridge_qk_norm is False
+
+
+def test_wan_smoke_is_reproducible_across_variants_for_one_seed():
+    # PR #9 GPU A/B: the smoke only seeded its tensor generator, so the
+    # trainer's timesteps differed per variant and losses were incomparable.
+    def run(**kw):
+        torch.manual_seed(1234)  # disturb global RNG; the smoke must reseed
+        torch.rand(7)
+        return run_wan_smoke(
+            WanVideoAdapter(_LatentWan(), _spec("tiny-seed")),
+            device="cpu", dtype=torch.float32, audio_latent_dim=16, audio_dim=32,
+            audio_frames=5, text_length=3, latent_frames=2, seed=42, **kw,
+        )["metrics"]
+
+    base = run()
+    assert run() == base
+    variant = run(bridge_time_rope=True, bridge_qk_norm=True)
+    assert variant["t_audio_mean"] == base["t_audio_mean"]
+    assert variant["t_video_mean"] == base["t_video_mean"]

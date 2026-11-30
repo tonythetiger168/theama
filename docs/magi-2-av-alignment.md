@@ -79,12 +79,26 @@ bridge 完全沒有時間位置資訊。**
 - **文字放在負時間**：我們的文字走 Wan cross-attention 與 adaLN，不進 bridge。
 - **Stable Audio Open VAE、Qwen3.5 text encoder**：授權未核對，不使用。
 
+## GPU A/B 結果（2026-11-30，A40，約 $0.05）
+
+issue #4 的 `wan_blocks` + LoRA smoke（`--latent-frames 3`）跑三組，全部通過，
+pod 已刪除。詳見 `docs/status.md`「RunPod run 2026-11-30」。
+
+| 組別 | audio loss | grad norm | peak GiB |
+|---|---|---|---|
+| A 原樣（只有 `norm_video_kv`） | 2.516 | 0.551 | 9.544 |
+| B `qk_norm` | 2.406 | 0.500 | 9.534 |
+| C `time_rope` + `qk_norm` | 2.656 | 0.754 | 9.534 |
+
+- issue #4 的 loss 異常已解除：audio loss 從 79 降到 2.5，grad norm 從 94 降到 0.55。
+- 兩個新選項都穩定，沒有增加記憶體。LoRA 階段不增加可訓練參數。
+- 三組之間的 loss 差異**不能比較**：smoke 沒固定全域亂數，各組抽到的擴散時間不同。
+  已在 PR #9 修正（`run_wan_smoke` 會 seed 全域 RNG），並加回歸測試。
+
 ## 下一步（給 Kimi／下個 session）
 
-1. **GPU A/B（需 Tony 書面核准費用）**：issue #4 的 `wan_blocks` + LoRA smoke 跑兩次，
-   第二次加 `--bridge-time-rope --bridge-qk-norm --latent-frames 3`（1 幀時時間軸
-   退化為 0，看不出差異）。比較 audio loss、grad norm、peak memory。
-2. A/B 若 `qk_norm` 讓 loss／grad norm 更穩，把 `configs/m2_joint_av*.yaml` 的
-   `wan_blocks` 設定預設打開兩個旗標。
-3. 真資料 bridge-warmup 時用 `time_rope=True`，AV-sync < 40 ms 才有機會量到。
+1. ~~GPU A/B~~：2026-11-30 完成（見上）。
+2. 真資料 bridge-warmup 時用 `time_rope=True`（必要，否則 bridge 不知道時間），
+   `qk_norm` 可一起開；`qk_norm` 的 scale 要在 full phase 才會被訓練。
+3. AV-sync < 40 ms 要在真資料訓練後量測。
 4. 寫 joint A/V sampler 時加入分模態 CFG。

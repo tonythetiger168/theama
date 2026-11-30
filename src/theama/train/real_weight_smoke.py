@@ -132,6 +132,11 @@ def run_wan_smoke(
         raise ValueError("all smoke dimensions must be positive")
     dev = torch.device(device)
     spec = video.spec
+    # Seed the global RNG too: AudioDiT/LoRA init and the trainer's flow-match
+    # timesteps/noise draw from it. Unseeded, A/B variants sampled different
+    # t (PR #9 GPU A/B: t_audio_mean 0.67 / 0.77 / 0.36) and losses were not
+    # comparable across variants.
+    torch.manual_seed(seed)
     generator = torch.Generator(device=dev).manual_seed(seed)
 
     def random_tensor(shape: tuple[int, ...]) -> torch.Tensor:
