@@ -23,7 +23,11 @@ from theama.model.lora import (
     lora_parameters,
     merge_lora,
 )
-from theama.model.wan_adapter import flatten_video_latents, unflatten_video_tokens
+from theama.model.wan_adapter import (
+    flatten_video_latents,
+    shared_av_time_positions,
+    unflatten_video_tokens,
+)
 
 
 def logit_normal_sample(
@@ -319,9 +323,21 @@ class JointAVTrainer:
             )
         else:
             bridge_tokens = flatten_video_latents(video_t) if video_is_5d else video_t
-            audio_pred, joint_tokens = self.audio(
-                audio_t, bridge_tokens, self._condition(cond, t_a)
-            )
+            if getattr(self.audio, "time_rope", False):
+                if not video_is_5d:
+                    raise ValueError(
+                        "time_rope needs Wan latents (B,C,F,H,W) to build the A/V timeline"
+                    )
+                v_pos, a_pos = shared_av_time_positions(
+                    tuple(video_t.shape[2:]), audio_t.shape[1], device=video_t.device
+                )
+                audio_pred, joint_tokens = self.audio(
+                    audio_t, bridge_tokens, self._condition(cond, t_a), v_pos, a_pos
+                )
+            else:
+                audio_pred, joint_tokens = self.audio(
+                    audio_t, bridge_tokens, self._condition(cond, t_a)
+                )
             joint_video = (
                 unflatten_video_tokens(joint_tokens, tuple(video_t.shape))
                 if video_is_5d

@@ -75,6 +75,10 @@ def audio_dit_kwargs(audio_cfg: dict) -> dict:
         # required for wan_blocks (un-normalised Wan hidden states, issue #4);
         # keep False on the latent-grid path
         "norm_video_kv": bool(audio_cfg.get("norm_video_kv", False)),
+        # MAGI-2-style shared A/V timeline RoPE and per-modality QK-norm
+        # (docs/magi-2-evaluation.md); default off keeps the previous model
+        "time_rope": bool(audio_cfg.get("time_rope", False)),
+        "qk_norm": bool(audio_cfg.get("qk_norm", False)),
     }
 
 

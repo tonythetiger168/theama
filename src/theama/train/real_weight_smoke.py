@@ -117,6 +117,8 @@ def run_wan_smoke(
     bridge_location: str = "latent_pre_backbone",
     bridge_lora_rank: int = 0,
     bridge_lora_alpha: float | None = None,
+    bridge_time_rope: bool = False,
+    bridge_qk_norm: bool = False,
     seed: int = 42,
 ) -> dict:
     """Run one real-Wan 5-D A/V forward/backward/optimizer step.
@@ -151,6 +153,9 @@ def run_wan_smoke(
         # wan_blocks feeds un-normalised Wan hidden states to the bridges
         # (issue #4 red flag); the latent-grid path stays on raw latents.
         norm_video_kv=bridge_location == "wan_blocks",
+        # MAGI-2-style shared A/V timeline RoPE / per-modality QK-norm (opt-in)
+        time_rope=bridge_time_rope,
+        qk_norm=bridge_qk_norm,
     ).to(device=dev, dtype=dtype)
     video.to(dev)
     trainer = JointAVTrainer(
@@ -212,6 +217,8 @@ def run_wan_smoke(
         ),
         "bridge_lora_rank": bridge_lora_rank,
         "bridge_lora_alpha": effective_lora_alpha,
+        "bridge_time_rope": bool(bridge_time_rope),
+        "bridge_qk_norm": bool(bridge_qk_norm),
         "trainable_parameters": sum(param.numel() for param in trainer._trainable_params),
         "bridge_grad_tensors": grad_tensors,
         "updated_bridge_tensors": updated,
