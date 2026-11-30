@@ -471,7 +471,7 @@
   hosted-only／Ming-Image 觀察）覆核均無變化。
   2026-11-25 第十輪：四項覆核無變化（2.1／2.1-Turbo 研究授權、
   2512／Edit-2511 Apache 線、3.0／3.1 hosted-only）；HF 社群討論 #39
-  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回回應。補一筆第三方
+  （09-23）請願 2.1 回歸 Apache 2.0，迄今無官方回應。補一筆第三方
   授權榜資料（efsora 2026-10-19）：**Ming-Image-0.1-Design 為「排名
   最高的完全寬鬆授權（fully permissive）影像模型」**，與 Qwen-Image-2.1
   差 42 分——支持其作為 M7a 第三條合法路徑的 diagnostic 定位，
@@ -843,7 +843,7 @@
   2611.18822v2，2026-11-18）——frozen 底座上的雙分支後訓練：GRPO
   LoRA（多 reward 提升表情／動作自然度）＋ DMD→OPSD on-policy
   self-distillation LoRA（長影片抗自回歸漂移），推理時兩 adapter 聯合
-  啟用、底座不動。「凍結底座＋獨立 LoRA 分支再組合」的形態直接對應
+  啟用、底座不動。「凍結底座結底座＋獨立 LoRA 分支再組合」的形態直接對應
   M6a／M6b 的後訓練與長時穩定需求（亦與本專案 P1a LoRA-DPO 的工程
   路線同構），列方法參考；授權未核實（1.5 自稱 open-source，1.6 待查）。
   **FlowPortrait** 補 hard id——arXiv 2603.00159（JHU，2026-02）：
@@ -1019,7 +1019,7 @@
   pushed_at 仍 2026-10-06T08:30:55Z（7★）無更新；RewardVerse
   （`2kxx/RewardVerse`）仍 2026-11-04（6★）無後續。**本線
   delta：GenVidCritic 同日四推（07:10–08:34Z）釋出
-  GenVidCritic-4B 訓練與評分程式碼＋權重**（commits a8082c1f
+  GenVidCritic-4B 訓練與評分程式碼程式碼＋權重**（commits a8082c1f
   「Release GenVidCritic-4B training and scoring code」→
   e6088544 leaderboard／scoring examples；repo license 改掛
   Apache-2.0，pushed_at 2026-11-27T08:35:42Z，仍 1★；README
@@ -1518,7 +1518,7 @@
   （141GB）驗證，80GB／消費卡未測——自訓版以 TI2V-5B 起步可先於
   RTX 4090 驗證。與既有路線的關係：不改 P1a（LoRA-DPO 品味對齊）與
   M2 配方；few-step 蒸餾疊加在 DPO LoRA 之後，兩 adapter 型態與
-  LongCat-Video-Avatar 1.6「凍結底座凍結底座＋獨立 LoRA 分支組合」同構。
+  LongCat-Video-Avatar 1.6「凍結底座＋獨立 LoRA 分支組合」同構。
   2026-11-27 第二十七輪順帶覆核：MAGI-2 flagship 開源動向
   無變化——magi2.cc 直核仍「Not yet; Sand.ai plans to」
   （480B 權重與技術報告未發布、無日期；MAGI-2 Preview
