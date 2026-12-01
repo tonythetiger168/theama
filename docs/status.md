@@ -275,6 +275,12 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    red flag is cleared** (baseline audio loss 2.52 / grad norm 0.55, back at
    external-path scale). Bridge-warmup is unblocked on the code side; it now
    needs real licensed AV data.
+   **2026-12-01 (Seedance lessons, `docs/seedance-lessons.md`)**: Seedance
+   3.0 is not announced; lessons come from the 1.0/1.5 pro/2.0 reports and
+   the 2.5 blog. CPU-side P0 before bridge-warmup: optional `audio_caption`
+   for the audio stream, a T2VA/I2VA/V2A task mix in the joint runner, and
+   burned-subtitle / BGM flags in the AV manifest (all opt-in). Seedance
+   outputs must never enter training.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
