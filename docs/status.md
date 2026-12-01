@@ -62,6 +62,17 @@ different flow-match timesteps (t_audio_mean column). Fixed afterwards in PR #9
 (`run_wan_smoke` now seeds the global RNG; regression test added). Whether
 `time_rope` improves A/V sync can only be measured after training on real data.
 
+**Re-run 2026-12-01** (pod `8rijjs9xezuzcn`, A40, ~$0.05, deleted; commit
+`689f5ad` with the RNG fix; results on trinity `...\results\runpod\m2-ab-pr9-689f5ad\`):
+timesteps now identical across variants (t_audio_mean 0.151), and all three
+variants report the **same** bf16 metrics (loss 4.531 / audio 2.609 / video
+1.922 / grad norm 0.895; peak 9.54 GiB). Not a plumbing bug: a CPU check of
+the same `wan_blocks` path shows the flags do change float32 outputs (~0.5%),
+but with 3 video tokens and near-uniform attention at random init the change
+is below bf16 resolution. Conclusion: this smoke is a contract/stability gate
+only; it cannot rank `time_rope`/`qk_norm`. Compare them on real AV data
+(bridge-warmup loss curves and A/V-sync), not with more random-data smokes.
+
 ## RunPod run 2026-11-26/27 (A40): full 50-prompt M1 generation
 
 | Item | Value |
