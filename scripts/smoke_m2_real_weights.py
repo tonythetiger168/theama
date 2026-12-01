@@ -90,6 +90,8 @@ def _wan(args: argparse.Namespace) -> int:
         bridge_location=args.bridge_location,
         bridge_lora_rank=args.bridge_lora_rank,
         bridge_lora_alpha=args.bridge_lora_alpha,
+        bridge_time_rope=args.bridge_time_rope,
+        bridge_qk_norm=args.bridge_qk_norm,
         seed=args.seed,
     )
     target = _write_report(Path(args.out), "m2_wan_smoke.json", report)
@@ -128,6 +130,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     wan.add_argument("--bridge-lora-rank", type=int, default=0)
     wan.add_argument("--bridge-lora-alpha", type=float)
+    wan.add_argument(
+        "--bridge-time-rope",
+        action="store_true",
+        help="MAGI-2-style shared A/V timeline RoPE in audio self-attn and bridges",
+    )
+    wan.add_argument(
+        "--bridge-qk-norm",
+        action="store_true",
+        help="per-modality QK RMSNorm in the bridge cross-attention",
+    )
     wan.add_argument("--seed", type=int, default=42)
     wan.set_defaults(handler=_wan)
     return parser

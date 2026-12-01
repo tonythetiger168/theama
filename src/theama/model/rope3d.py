@@ -39,3 +39,55 @@ def apply_rope(x: torch.Tensor, freqs: torch.Tensor) -> torch.Tensor:
     cos, sin = freqs.cos()[None, None], freqs.sin()[None, None]
     out = torch.stack([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
     return out.flatten(-2)
+
+
+# ---- shared A/V timeline (MAGI-2-style, clean-room) --------------------------
+#
+# MAGI-2 Preview (Sand.ai, Apache-2.0 inference code) places video and audio
+# tokens on ONE time axis measured in video-latent frames: video latent ``j``
+# sits at ``t = j`` and audio latent ``i`` of ``La`` sits at
+# ``t = i * (Tv - 1) / (La - 1)`` (first and last tokens of both streams
+# coincide), then rotates q/k with that shared ``t``. ``audio_time_map`` above
+# already implements this endpoint map; the helpers below expose it for the
+# bridge cross-attention and the audio self-attention. Code here is original.
+
+
+def causal_vae_latent_frames(num_frames: int, temporal_stride: int = 4) -> int:
+    """Latent frame count of a causal video VAE whose first latent is the first frame.
+
+    Wan 2.2 VAEs (and MAGI-2, which reuses the TI2V-5B VAE) map ``n`` pixel
+    frames to ``(n - 1) // stride + 1`` latents, e.g. 121 -> 31 at stride 4.
+    """
+    if num_frames < 1 or temporal_stride < 1:
+        raise ValueError("num_frames and temporal_stride must be positive")
+    return (num_frames - 1) // temporal_stride + 1
+
+
+def video_token_time_positions(frames: int, height: int, width: int,
+                               device=None) -> torch.Tensor:
+    """Time coordinate of each flattened ``(F, H, W)`` video token, in latent frames."""
+    if min(frames, height, width) < 1:
+        raise ValueError("video token grid dims must be positive")
+    t = torch.arange(frames, device=device, dtype=torch.float32)
+    return t.repeat_interleave(height * width)
+
+
+def audio_token_time_positions(video_frames: int, audio_t: int, device=None) -> torch.Tensor:
+    """Audio token time coordinates on the video-latent axis (endpoint aligned).
+
+    A single audio token sits at 0; a single video frame collapses every audio
+    token to 0 (no temporal information to share).
+    """
+    if video_frames < 1 or audio_t < 1:
+        raise ValueError("video_frames and audio_t must be positive")
+    if audio_t == 1:
+        return torch.zeros(1, device=device)
+    return audio_time_map(video_frames, audio_t).to(device) * (video_frames > 1)
+
+
+def rope_1d(positions: torch.Tensor, dim: int, theta: float = 10000.0) -> torch.Tensor:
+    """Rotary angles ``(L, dim // 2)`` for real-valued (possibly fractional) positions."""
+    if dim < 2 or dim % 2:
+        raise ValueError(f"rotary dim must be a positive even number, got {dim}")
+    freqs = rope_freqs(dim, theta=theta, device=positions.device)
+    return positions.float()[:, None] * freqs[None]

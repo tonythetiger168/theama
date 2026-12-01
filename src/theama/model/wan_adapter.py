@@ -17,12 +17,14 @@ from dataclasses import dataclass
 import torch
 
 from theama.inference.config import I2V_A14B, T2V_A14B, TI2V_5B
+from theama.model.rope3d import audio_token_time_positions, video_token_time_positions
 
 __all__ = [
     "WanAdapterSpec",
     "WAN_ADAPTER_SPECS",
     "WanVideoAdapter",
     "flatten_video_latents",
+    "shared_av_time_positions",
     "get_wan_adapter_spec",
     "scale_wan_timestep",
     "select_wan_bridge_blocks",
@@ -85,6 +87,23 @@ def unflatten_video_tokens(
             f"tokens {tuple(tokens.shape)} do not match latent shape {latent_shape}"
         )
     return tokens.reshape(batch, frames, height, width, channels).permute(0, 4, 1, 2, 3)
+
+
+def shared_av_time_positions(
+    video_grid: tuple[int, int, int],
+    audio_t: int,
+    device=None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """``(v_pos, a_pos)`` on one timeline measured in video token frames.
+
+    ``video_grid`` is the ``(F, H, W)`` token grid the bridge sees (latent grid
+    for ``latent_pre_backbone``, post-patchify grid for ``wan_blocks``). Audio
+    is endpoint-aligned onto ``[0, F - 1]`` as in MAGI-2 Preview.
+    """
+    frames, height, width = (int(d) for d in video_grid)
+    v_pos = video_token_time_positions(frames, height, width, device=device)
+    a_pos = audio_token_time_positions(frames, int(audio_t), device=device)
+    return v_pos, a_pos
 
 
 def scale_wan_timestep(t: torch.Tensor, scale: int = 1000) -> torch.Tensor:
@@ -161,6 +180,22 @@ class WanVideoAdapter(torch.nn.Module):
         if not isinstance(inner_dim, int) or inner_dim < 1:
             raise ValueError("Wan transformer must expose patch_embedding.out_channels")
         return inner_dim
+
+    def token_grid(self, latent_shape: tuple[int, ...]) -> tuple[int, int, int]:
+        """Post-patchify ``(F, H, W)`` token grid for Wan latents ``(B,C,F,H,W)``.
+
+        Read from ``patch_embedding.kernel_size`` (TI2V-5B: ``(1, 2, 2)``).
+        """
+        if len(latent_shape) != 5:
+            raise ValueError(f"expected Wan latent shape (B,C,F,H,W), got {latent_shape}")
+        kernel = getattr(getattr(self.transformer, "patch_embedding", None), "kernel_size", None)
+        if kernel is None or len(kernel) != 3:
+            raise ValueError("Wan transformer must expose a 3-D patch_embedding.kernel_size")
+        frames, height, width = latent_shape[2:]
+        pt, ph, pw = (int(k) for k in kernel)
+        if frames % pt or height % ph or width % pw:
+            raise ValueError(f"latent grid {latent_shape[2:]} not divisible by patch {kernel}")
+        return frames // pt, height // ph, width // pw
 
     def _validate_inputs(
         self,
@@ -278,6 +313,13 @@ class WanVideoAdapter(torch.nn.Module):
                 "~40x the latent-grid path); build AudioDiT with norm_video_kv=True"
             )
 
+        v_pos = a_pos = None
+        if getattr(audio_dit, "time_rope", False):
+            grid = self.token_grid(tuple(hidden_states.shape))
+            v_pos, a_pos = shared_av_time_positions(
+                grid, audio_latent.shape[1], device=hidden_states.device
+            )
+
         audio = audio_dit.start_stream(audio_latent)
         handles = []
 
@@ -286,8 +328,18 @@ class WanVideoAdapter(torch.nn.Module):
                 nonlocal audio
                 if not isinstance(video_tokens, torch.Tensor) or video_tokens.ndim != 3:
                     raise RuntimeError("Wan block output must be a (B,T,inner_dim) tensor")
-                audio = audio_dit.advance_to_bridge(audio, audio_cond, bridge_index)
-                video_tokens, audio = bridges[bridge_index](video_tokens, audio)
+                if v_pos is not None and video_tokens.shape[1] != v_pos.shape[0]:
+                    raise RuntimeError(
+                        f"Wan block emitted {video_tokens.shape[1]} tokens but the "
+                        f"patch grid implies {v_pos.shape[0]}; cannot align A/V time"
+                    )
+                audio = audio_dit.advance_to_bridge(audio, audio_cond, bridge_index, a_pos)
+                if v_pos is None:
+                    video_tokens, audio = bridges[bridge_index](video_tokens, audio)
+                else:
+                    video_tokens, audio = bridges[bridge_index](
+                        video_tokens, audio, v_pos, a_pos
+                    )
                 return video_tokens
 
             return bridge_hook
@@ -301,5 +353,8 @@ class WanVideoAdapter(torch.nn.Module):
         finally:
             for handle in handles:
                 handle.remove()
-        audio_pred = audio_dit.finish_stream(audio, audio_cond)
+        if a_pos is None:
+            audio_pred = audio_dit.finish_stream(audio, audio_cond)
+        else:
+            audio_pred = audio_dit.finish_stream(audio, audio_cond, a_pos)
         return sample, audio_pred
