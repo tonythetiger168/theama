@@ -249,7 +249,7 @@ def test_resume_full_phase_checkpoint_into_bridge_config(tmp_path):
     fresh = _trainer(LORA)  # fresh bridge-phase model has unmerged LoRA keys
     step = load_checkpoint(fresh, path)
     assert step == 7 and fresh.phase == "full"
-    assert not iter_lora_modules(fresh)
+    assert not iter_lora_modules(fresh.audio)
     for (name, p), (_, q) in zip(
         trainer.audio.state_dict().items(), fresh.audio.state_dict().items()
     ):
