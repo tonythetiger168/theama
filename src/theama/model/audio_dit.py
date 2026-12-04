@@ -199,29 +199,73 @@ class CrossModalBridge(nn.Module):
         return v + dv, a + da
 
 
+class SwiGLUMLP(nn.Module):
+    """SwiGLU MLP; hidden width 8/3·dim keeps parameter parity with the 4× GELU MLP."""
+
+    def __init__(self, dim: int):
+        super().__init__()
+        hidden = dim * 8 // 3
+        self.hidden = hidden
+        self.w12 = nn.Linear(dim, hidden * 2)
+        self.w3 = nn.Linear(hidden, dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        a, b = self.w12(x).chunk(2, dim=-1)
+        return self.w3(F.silu(a) * b)
+
+
 class AudioDiTBlock(nn.Module):
-    """Single audio-stream DiT block (self-attention + MLP, adaLN modulation)."""
+    """Single audio-stream DiT block (self-attention + MLP, adaLN modulation).
+
+    All opt-in architecture upgrades default off, keeping the module graph and
+    state_dict bit-identical to the pre-flag architecture:
+
+    - ``qk_norm``: per-head RMSNorm on self-attention q/k (same ``HeadRMSNorm``
+      as the bridges). Self-attention logits are otherwise unbounded, the same
+      loss-scale risk class the bridge ``qk_norm`` closed for issue #4.
+    - ``adaln_zero``: zero-initialise the adaLN modulation weights, so every
+      block starts as an exact identity in the residual stream (adaLN-Zero
+      from the DiT line; stabilises warmup of the bridge LoRA phase).
+    - ``swiglu``: SwiGLU MLP (~parameter parity with the 4× GELU MLP).
+    """
 
     def __init__(self, dim: int, heads: int, time_rope: bool = False,
-                 rope_theta: float = 10000.0):
+                 qk_norm: bool = False, adaln_zero: bool = False,
+                 swiglu: bool = False, rope_theta: float = 10000.0):
         super().__init__()
         self.time_rope = bool(time_rope)
+        self.qk_norm = bool(qk_norm)
         self.rope_theta = float(rope_theta)
         self.norm1 = nn.LayerNorm(dim, elementwise_affine=False)
         self.attn = nn.MultiheadAttention(dim, heads, batch_first=True)
         self.norm2 = nn.LayerNorm(dim, elementwise_affine=False)
-        self.mlp = nn.Sequential(nn.Linear(dim, dim * 4), nn.GELU(), nn.Linear(dim * 4, dim))
+        if swiglu:
+            self.mlp = SwiGLUMLP(dim)
+        else:
+            self.mlp = nn.Sequential(nn.Linear(dim, dim * 4), nn.GELU(), nn.Linear(dim * 4, dim))
         self.adaln = nn.Linear(dim, dim * 6)  # scale/shift/gate x2 — conditioned on timestep+text
+        if adaln_zero:
+            nn.init.zeros_(self.adaln.weight)
+            nn.init.zeros_(self.adaln.bias)
+        if self.qk_norm:
+            self.q_norm = HeadRMSNorm(dim // heads)
+            self.k_norm = HeadRMSNorm(dim // heads)
 
     def forward(self, x: torch.Tensor, cond: torch.Tensor,
                 pos: torch.Tensor | None = None) -> torch.Tensor:
         """``pos``: ``(T,)`` audio timeline coordinates; required iff ``time_rope``."""
         s1, b1, g1, s2, b2, g2 = self.adaln(cond).chunk(6, dim=-1)
         h = self.norm1(x) * (1 + s1[:, None]) + b1[:, None]
-        if self.time_rope:
-            if pos is None:
-                raise ValueError("time_rope audio block needs audio time positions")
-            attn = mha_attend(self.attn, h, h, h, q_pos=pos, k_pos=pos,
+        if self.time_rope or self.qk_norm:
+            if self.time_rope:
+                if pos is None:
+                    raise ValueError("time_rope audio block needs audio time positions")
+                q_pos = k_pos = pos
+            else:
+                q_pos = k_pos = None
+            attn = mha_attend(self.attn, h, h, h, q_pos=q_pos, k_pos=k_pos,
+                              q_norm=self.q_norm if self.qk_norm else None,
+                              k_norm=self.k_norm if self.qk_norm else None,
                               rope_theta=self.rope_theta)
         else:
             attn = self.attn(h, h, h)[0]
@@ -245,18 +289,26 @@ class AudioDiT(nn.Module):
     self-attention and every bridge cross-attention by time; callers then pass
     ``a_pos`` (and ``v_pos`` for bridges). ``qk_norm`` adds per-modality
     QK RMSNorm in the bridges. Both default off (previous behaviour).
+
+    Audio-stream architecture upgrades (all default off, previous behaviour):
+    ``self_qk_norm`` bounds self-attention logits per head,
+    ``adaln_zero`` starts every block as an exact residual identity, and
+    ``swiglu`` swaps the MLP for a ~parameter-parity SwiGLU.
     """
 
     def __init__(self, dim: int = 1024, layers: int = 12, heads: int = 16,
                  video_dim: int = 5120, bridge_every: int = 3, latent_dim: int = 128,
                  norm_video_kv: bool = False, time_rope: bool = False,
-                 qk_norm: bool = False, rope_theta: float = 10000.0):
+                 qk_norm: bool = False, self_qk_norm: bool = False,
+                 adaln_zero: bool = False, swiglu: bool = False,
+                 rope_theta: float = 10000.0):
         super().__init__()
         self.bridge_every = bridge_every
         self.time_rope = bool(time_rope)
         self.in_proj = nn.Linear(latent_dim, dim)
         self.blocks = nn.ModuleList(
-            AudioDiTBlock(dim, heads, time_rope=time_rope, rope_theta=rope_theta)
+            AudioDiTBlock(dim, heads, time_rope=time_rope, qk_norm=self_qk_norm,
+                          adaln_zero=adaln_zero, swiglu=swiglu, rope_theta=rope_theta)
             for _ in range(layers)
         )
         self.bridges = nn.ModuleList(

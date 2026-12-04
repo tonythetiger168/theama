@@ -79,6 +79,10 @@ def audio_dit_kwargs(audio_cfg: dict) -> dict:
         # (docs/magi-2-evaluation.md); default off keeps the previous model
         "time_rope": bool(audio_cfg.get("time_rope", False)),
         "qk_norm": bool(audio_cfg.get("qk_norm", False)),
+        # audio-stream architecture upgrades (all default off = previous model)
+        "self_qk_norm": bool(audio_cfg.get("self_qk_norm", False)),
+        "adaln_zero": bool(audio_cfg.get("adaln_zero", False)),
+        "swiglu": bool(audio_cfg.get("swiglu", False)),
     }
 
 

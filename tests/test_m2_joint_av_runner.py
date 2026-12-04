@@ -104,6 +104,8 @@ def test_yaml_config_maps_to_runner_builders():
         "norm_video_kv": False,
         # MAGI-2-style alignment options are opt-in
         "time_rope": False, "qk_norm": False,
+        # audio-stream architecture upgrades are opt-in
+        "self_qk_norm": False, "adaln_zero": False, "swiglu": False,
     }
     train = trainer_config(cfg)
     assert train["phase"] == "bridge" and train["bridge_location"] == "latent_pre_backbone"
@@ -247,7 +249,7 @@ def test_resume_full_phase_checkpoint_into_bridge_config(tmp_path):
     fresh = _trainer(LORA)  # fresh bridge-phase model has unmerged LoRA keys
     step = load_checkpoint(fresh, path)
     assert step == 7 and fresh.phase == "full"
-    assert not iter_lora_modules(fresh.audio)
+    assert not iter_lora_modules(fresh)
     for (name, p), (_, q) in zip(
         trainer.audio.state_dict().items(), fresh.audio.state_dict().items()
     ):

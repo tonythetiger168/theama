@@ -92,6 +92,9 @@ def _wan(args: argparse.Namespace) -> int:
         bridge_lora_alpha=args.bridge_lora_alpha,
         bridge_time_rope=args.bridge_time_rope,
         bridge_qk_norm=args.bridge_qk_norm,
+        self_qk_norm=args.self_qk_norm,
+        adaln_zero=args.adaln_zero,
+        swiglu=args.swiglu,
         seed=args.seed,
     )
     target = _write_report(Path(args.out), "m2_wan_smoke.json", report)
@@ -139,6 +142,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--bridge-qk-norm",
         action="store_true",
         help="per-modality QK RMSNorm in the bridge cross-attention",
+    )
+    wan.add_argument(
+        "--self-qk-norm",
+        action="store_true",
+        help="per-head QK RMSNorm in the audio self-attention",
+    )
+    wan.add_argument(
+        "--adaln-zero",
+        action="store_true",
+        help="zero-init adaLN modulation gates (every block starts as identity)",
+    )
+    wan.add_argument(
+        "--swiglu",
+        action="store_true",
+        help="SwiGLU MLP (~parameter parity with the default 4x GELU MLP)",
     )
     wan.add_argument("--seed", type=int, default=42)
     wan.set_defaults(handler=_wan)
