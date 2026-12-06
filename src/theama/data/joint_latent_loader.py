@@ -20,7 +20,17 @@ consumes::
     text_mask    (B,L) bool   <- True on real tokens (from seq_len; all True
                                  when the row predates seq_len recording)
     cond         (B,D)        <- only when a cond_pooler is supplied:
-                                 cond_pooler(masked_mean_pool(video_cond, mask))
+                                 cond_pooler(masked_mean_pool(audio text, mask))
+
+Optional audio-branch text (docs/seedance-lessons.md P0-1): with
+``audio_text_dir`` (a second text cache encoded with
+``encode_texts.py --field audio``) the batch also carries::
+
+    audio_cond_text (B,L,Dt)  <- umT5 embeddings of audio_caption (or caption)
+    audio_text_mask (B,L)     <- True on real tokens
+
+and the audio ``cond`` is pooled from those instead of ``video_cond``; the
+video backbone keeps the main caption. Without it, batches are unchanged.
 
 Join safety rules (fail-closed, mirroring the caches' own guards):
 
@@ -62,6 +72,7 @@ __all__ = [
     "JointLatentCacheError",
     "JointLatentJoin",
     "load_joint_latent_records",
+    "manifest_texts",
     "JointLatentDataset",
     "masked_mean_pool",
     "collate_joint_latent",
@@ -101,12 +112,27 @@ def _resolve_model(cache_dir: Path, model: str | None, which: str) -> str:
     return str(meta_model)
 
 
+def manifest_texts(manifest_path: str | Path) -> dict[int, tuple[str, str]]:
+    """``{index: (caption, audio_text)}`` in the order the encode scripts use.
+
+    Indices match the caches only when the caches were encoded from this
+    same manifest (the encode scripts enumerate ``load_manifest`` samples).
+    """
+    from theama.data.dataset import load_manifest
+
+    report = load_manifest(manifest_path)
+    return {i: (s.caption, s.audio_text) for i, s in enumerate(report.samples)}
+
+
 def load_joint_latent_records(
     av_dir: str | Path,
     text_dir: str | Path,
     *,
     av_model: str | None = None,
     text_model: str | None = None,
+    audio_text_dir: str | Path | None = None,
+    audio_text_model: str | None = None,
+    texts: dict[int, tuple[str, str]] | None = None,
 ) -> JointLatentJoin:
     """Join both cache manifests into per-sample latent records.
 
@@ -116,12 +142,28 @@ def load_joint_latent_records(
     row in both manifests — and agreeing captions — produce a record. Rows a
     cache planned as *skipped* (retry budget exhausted) are dropped with the
     explicit ``skipped_av_row`` / ``skipped_text_row`` reasons.
+
+    ``audio_text_dir`` joins a third cache (audio-branch text). Pass
+    ``texts`` (from :func:`manifest_texts`) to cross-check it: the AV row's
+    caption must equal the manifest caption at that index
+    (``manifest_caption_mismatch``) and the audio text row must equal the
+    manifest's audio text (``audio_caption_mismatch``). The audio text cache
+    is content-addressed but its rows only know their own text, so without
+    ``texts`` a stale audio cache cannot be detected — the training CLI
+    therefore requires ``--manifest`` alongside ``--audio-text-cache``.
     """
     av_dir, text_dir = Path(av_dir), Path(text_dir)
     av_model = _resolve_model(av_dir, av_model, "av")
     text_model = _resolve_model(text_dir, text_model, "text")
     av_rows = load_reusable_rows(av_dir / AV_MANIFEST_NAME, model=av_model)
     text_rows = load_reusable_rows(text_dir / TEXT_MANIFEST_NAME, model=text_model)
+    audio_rows: dict[int, dict] | None = None
+    if audio_text_dir is not None:
+        audio_text_dir = Path(audio_text_dir)
+        audio_text_model = _resolve_model(audio_text_dir, audio_text_model, "audio_text")
+        audio_rows = load_reusable_rows(
+            audio_text_dir / TEXT_MANIFEST_NAME, model=audio_text_model
+        )
 
     join = JointLatentJoin(records=[], av_model=av_model, text_model=text_model)
 
@@ -152,6 +194,26 @@ def load_joint_latent_records(
         if any(not av_row.get(k) for k in keys) or not text_row.get("text_latent"):
             _drop("missing_keys")
             continue
+        audio_row = None
+        if audio_rows is not None:
+            audio_row = audio_rows.get(index)
+            if audio_row is None:
+                _drop("missing_audio_text_row")
+                continue
+            if audio_row.get("skipped"):
+                _drop("skipped_audio_text_row")
+                continue
+            if not audio_row.get("text_latent"):
+                _drop("missing_keys")
+                continue
+        if texts is not None:
+            expected = texts.get(index)
+            if expected is None or expected[0] != av_row.get("caption"):
+                _drop("manifest_caption_mismatch")
+                continue
+            if audio_row is not None and audio_row.get("caption") != expected[1]:
+                _drop("audio_caption_mismatch")
+                continue
         record = {
             "index": index,
             "caption": av_row["caption"],
@@ -163,6 +225,12 @@ def load_joint_latent_records(
         seq_len = text_row.get("seq_len")
         if isinstance(seq_len, int) and not isinstance(seq_len, bool):
             record["seq_len"] = seq_len
+        if audio_row is not None:
+            record["audio_text"] = audio_row["caption"]
+            record["audio_text_latent"] = audio_row["text_latent"]
+            audio_seq_len = audio_row.get("seq_len")
+            if isinstance(audio_seq_len, int) and not isinstance(audio_seq_len, bool):
+                record["audio_seq_len"] = audio_seq_len
         join.records.append(record)
     return join
 
@@ -217,6 +285,10 @@ class JointLatentDataset(Dataset):
                     bad.append(f"{index}:audio")
                 if not is_valid_latent(record["text_latent"], ndim=2):
                     bad.append(f"{index}:text")
+                if "audio_text_latent" in record and not is_valid_latent(
+                    record["audio_text_latent"], ndim=2
+                ):
+                    bad.append(f"{index}:audio_text")
             if bad:
                 preview = ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else "")
                 raise JointLatentCacheError(
@@ -245,7 +317,7 @@ class JointLatentDataset(Dataset):
             raise JointLatentCacheError(
                 f"sample {index}: text latent must be (L,D), got {tuple(text.shape)}"
             )
-        return {
+        item = {
             "index": index,
             "caption": record["caption"],
             "source": record["source"],
@@ -255,6 +327,18 @@ class JointLatentDataset(Dataset):
             # Rows predating seq_len recording treat the full length as real.
             "seq_len": int(record.get("seq_len", text.shape[0])),
         }
+        if "audio_text_latent" in record:
+            audio_text = _load_finite(
+                record["audio_text_latent"], index=index, kind="audio_text"
+            )
+            if audio_text.ndim != 2:
+                raise JointLatentCacheError(
+                    f"sample {index}: audio text latent must be (L,D), "
+                    f"got {tuple(audio_text.shape)}"
+                )
+            item["audio_text_latent"] = audio_text
+            item["audio_seq_len"] = int(record.get("audio_seq_len", audio_text.shape[0]))
+        return item
 
 
 # ---- collation ---------------------------------------------------------------
@@ -316,8 +400,30 @@ def collate_joint_latent(
         "caption": [s["caption"] for s in samples],
         "source": [s["source"] for s in samples],
     }
+    has_audio_text = ["audio_text_latent" in s for s in samples]
+    if any(has_audio_text):
+        if not all(has_audio_text):
+            raise ValueError("batch mixes samples with and without audio_text_latent")
+        audio_texts = [s["audio_text_latent"] for s in samples]
+        for i, a in enumerate(audio_texts):
+            if a.shape != audio_texts[0].shape:
+                raise ValueError(
+                    f"audio text shape mismatch in batch item {i}: "
+                    f"{tuple(a.shape)} vs {tuple(audio_texts[0].shape)}"
+                )
+        a_len = audio_texts[0].shape[0]
+        a_lens = torch.tensor(
+            [max(0, min(int(s["audio_seq_len"]), a_len)) for s in samples],
+            dtype=torch.long,
+        )
+        batch["audio_cond_text"] = torch.stack(audio_texts)
+        batch["audio_text_mask"] = torch.arange(a_len)[None, :] < a_lens[:, None]
     if cond_pooler is not None:
-        batch["cond"] = cond_pooler(masked_mean_pool(video_cond, mask))
+        if "audio_cond_text" in batch:
+            pooled = masked_mean_pool(batch["audio_cond_text"], batch["audio_text_mask"])
+        else:
+            pooled = masked_mean_pool(video_cond, mask)
+        batch["cond"] = cond_pooler(pooled)
     return batch
 
 

@@ -30,6 +30,18 @@ from theama.model.wan_adapter import (
 )
 
 
+# Multi-task training (docs/seedance-lessons.md P0-2, Seedance 1.5 recipe):
+#   t2va — text -> video+audio: both streams noised, both losses (default);
+#   i2va — first video latent frame given clean (TI2V-5B first-frame
+#          conditioning), video loss on the remaining frames only;
+#   v2a  — video given clean (t_v = 0), audio-only loss. The cheapest task
+#          and the one that trains A/V alignment most directly, so it is the
+#          intended main task of bridge warmup.
+# Video-only tasks (t2v/i2v) are omitted: the Wan backbone is frozen, so a
+# video-only loss would train nothing but the a2v bridges.
+TASKS = ("t2va", "i2va", "v2a")
+
+
 def logit_normal_sample(
     batch: int,
     mu: float = 0.0,
@@ -255,7 +267,11 @@ class JointAVTrainer:
         optional bool ``cfg_drop_mask`` (B,) overrides the sampled CFG dropout
         mask (rows marked True train on the null text cond; the mask is
         applied to the pooled ``cond`` before the time embedding is added, so
-        unconditional rows still receive their timestep).
+        unconditional rows still receive their timestep). Optional ``task``
+        (one of :data:`TASKS`, default ``t2va``) selects the multi-task
+        objective for the whole batch; ``t2va`` is the pre-task-mix step.
+        Noise/timestep sampling consumes the RNG identically for every task,
+        so switching tasks does not shift the random stream of later steps.
         """
         if self.optimizer is None:
             raise RuntimeError("optimizer is not initialized")
@@ -277,6 +293,12 @@ class JointAVTrainer:
             video_cond.ndim != 3 or video_cond.shape[0] != audio.shape[0]
         ):
             raise ValueError("expected video_cond to have shape (B,L,D)")
+
+        task = batch.get("task", "t2va")
+        if task not in TASKS:
+            raise ValueError(f"unknown M2 task {task!r}; expected one of {TASKS}")
+        if task == "i2va" and (video.ndim != 5 or video.shape[2] < 2):
+            raise ValueError("i2va needs Wan latents (B,C,F,H,W) with F >= 2")
 
         device = audio.device
         batch_size = audio.shape[0]
@@ -302,8 +324,15 @@ class JointAVTrainer:
         )
         noise_a = batch["audio_noise"] if "audio_noise" in batch else torch.randn_like(audio)
         noise_v = batch["video_noise"] if "video_noise" in batch else torch.randn_like(video)
+        if task == "v2a":
+            t_v = torch.zeros_like(t_v)  # video is the clean condition
         audio_t, audio_target = flow_match_pair(audio, noise_a, t_a)
         video_t, video_target = flow_match_pair(video, noise_v, t_v)
+        if task == "i2va":
+            # First latent frame is the clean image condition. The scalar
+            # timestep still describes the noised frames; Wan's per-token
+            # first-frame timestep is not modelled here (adapter contract).
+            video_t = torch.cat((video[:, :, :1], video_t[:, :, 1:]), dim=2)
 
         video_is_5d = video_t.ndim == 5
         if video_cond is None:
@@ -345,13 +374,20 @@ class JointAVTrainer:
             )
             if not hasattr(self.video, "predict_velocity"):
                 raise TypeError("video backbone must implement predict_velocity(tokens, t, cond)")
-            video_pred = self.video.predict_velocity(joint_video, t_v, video_cond)
+            if task == "v2a":
+                video_pred = None  # no video loss: skip the frozen backbone
+            else:
+                video_pred = self.video.predict_velocity(joint_video, t_v, video_cond)
         audio_loss = F.mse_loss(audio_pred, audio_target)
-        video_loss = F.mse_loss(video_pred, video_target)
-        loss = (
-            float(self.config["audio_loss_weight"]) * audio_loss
-            + float(self.config["video_loss_weight"]) * video_loss
-        )
+        loss = float(self.config["audio_loss_weight"]) * audio_loss
+        if task == "v2a" or video_pred is None:
+            video_loss = torch.zeros((), device=device)
+        else:
+            if task == "i2va":
+                video_loss = F.mse_loss(video_pred[:, :, 1:], video_target[:, :, 1:])
+            else:
+                video_loss = F.mse_loss(video_pred, video_target)
+            loss = loss + float(self.config["video_loss_weight"]) * video_loss
 
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -367,4 +403,5 @@ class JointAVTrainer:
             "t_audio_mean": float(t_a.mean()),
             "t_video_mean": float(t_v.mean()),
             "cfg_dropped": float(drop_mask.sum()),
+            "task_id": float(TASKS.index(task)),
         }

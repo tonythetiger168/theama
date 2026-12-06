@@ -19,6 +19,13 @@ here is CPU-testable. The runner owns what the trainer deliberately does not:
     bridge->full phase switch, JSONL metrics, periodic checkpoints;
   * fail-closed guards: non-finite metrics abort the run with an emergency
     checkpoint — a NaN loss must never silently consume GPU hours;
+  * the multi-task mix (``training.task_mix``: T2VA / I2VA / V2A, optionally
+    per phase) — one task per step, drawn from a step-seeded generator so a
+    resumed run replays the same task sequence and the global RNG stream is
+    untouched; absent = every step is ``t2va`` (previous behaviour);
+  * audio-branch text: batches carrying ``audio_cond_text`` (separate
+    ``audio_caption`` cache) pool the audio ``cond`` from it instead of
+    ``video_cond``;
   * checkpoints that resume exactly: phase is restored (re-injecting or
     merging bridge LoRA as needed) *before* state dicts load, and optimizer
     state is moved onto the parameter device.
@@ -37,7 +44,7 @@ from torch import nn
 
 from theama.data.joint_latent_loader import masked_mean_pool
 from theama.model.audio_dit import AudioDiT
-from theama.train.train_joint_av import JointAVTrainer
+from theama.train.train_joint_av import TASKS, JointAVTrainer
 
 __all__ = [
     "JointAVRunnerError",
@@ -47,6 +54,8 @@ __all__ = [
     "trainer_config",
     "text_dim_from_config",
     "build_cond_pooler",
+    "normalize_task_mix",
+    "sample_task",
     "save_checkpoint",
     "load_checkpoint",
     "latest_checkpoint",
@@ -112,6 +121,69 @@ def build_cond_pooler(audio_dit: AudioDiT, text_dim: int) -> nn.Linear:
     pooler = nn.Linear(int(text_dim), audio_dit.in_proj.out_features)
     audio_dit.add_module("cond_pooler", pooler)
     return pooler
+
+
+# ---- multi-task mix -----------------------------------------------------------
+
+
+def normalize_task_mix(spec: dict | None) -> dict[str, dict[str, float]] | None:
+    """Validate ``training.task_mix`` and return ``{phase: {task: prob}}``.
+
+    Accepted forms (``None`` keeps single-task T2VA training)::
+
+        task_mix: {t2va: 0.2, i2va: 0.2, v2a: 0.6}          # both phases
+        task_mix:
+          bridge: {v2a: 0.8, t2va: 0.2}                      # per phase;
+          full:   {t2va: 0.4, i2va: 0.3, v2a: 0.3}           # missing = t2va
+
+    Weights must be finite and >= 0 with a positive sum; they are normalized.
+    """
+    if spec is None:
+        return None
+    if not isinstance(spec, dict) or not spec:
+        raise JointAVRunnerError("task_mix must be a non-empty mapping")
+
+    def _one(weights: object, where: str) -> dict[str, float]:
+        if not isinstance(weights, dict) or not weights:
+            raise JointAVRunnerError(f"task_mix{where} must be a non-empty mapping")
+        out: dict[str, float] = {}
+        for task, weight in weights.items():
+            if task not in TASKS:
+                raise JointAVRunnerError(
+                    f"task_mix{where}: unknown task {task!r}; expected one of {TASKS}"
+                )
+            if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+                raise JointAVRunnerError(f"task_mix{where}.{task} must be a number")
+            weight = float(weight)
+            if not (weight >= 0.0 and weight != float("inf")):
+                raise JointAVRunnerError(f"task_mix{where}.{task} must be finite and >= 0")
+            out[task] = weight
+        total = sum(out.values())
+        if total <= 0.0:
+            raise JointAVRunnerError(f"task_mix{where} weights must sum to > 0")
+        return {task: out[task] / total for task in TASKS if out.get(task, 0.0) > 0.0}
+
+    if set(spec) <= {"bridge", "full"}:
+        return {
+            phase: _one(spec[phase], f".{phase}") if phase in spec else {"t2va": 1.0}
+            for phase in ("bridge", "full")
+        }
+    mix = _one(spec, "")
+    return {"bridge": mix, "full": dict(mix)}
+
+
+def sample_task(mix: dict[str, float], step: int, seed: int = 0) -> str:
+    """Draw the task for ``step`` from a generator seeded by ``(seed, step)``.
+
+    Stateless: a resumed run draws exactly the same task at every step, and
+    the global torch RNG (noise, timesteps, CFG dropout) is never consumed.
+    """
+    if len(mix) == 1:
+        return next(iter(mix))
+    gen = torch.Generator().manual_seed(int(seed) * 1_000_003 + int(step))
+    tasks = list(mix)
+    probs = torch.tensor([mix[t] for t in tasks], dtype=torch.float64)
+    return tasks[int(torch.multinomial(probs, 1, generator=gen))]
 
 
 # ---- stub video backbone (smoke/tests; real runs use WanVideoAdapter) --------
@@ -231,6 +303,8 @@ class RunnerConfig:
     device: str = "cpu"
     dtype: str = "fp32"  # "fp32" | "bf16"
     resume: str | None = None  # "auto" (latest in out_dir) or a checkpoint path
+    task_mix: dict | None = None  # training.task_mix; None = always t2va
+    task_seed: int = 0
 
 
 class JointAVRunner:
@@ -265,6 +339,7 @@ class JointAVRunner:
         self.trainer.audio.to(self.device, dtype=self.dtype)
         self.trainer.video.to(self.device)
         self._batches = batches
+        self.task_mix = normalize_task_mix(config.task_mix)
         self._epoch = 0
         out = Path(config.out_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -292,6 +367,12 @@ class JointAVRunner:
         return moved
 
     def _add_cond(self, batch: dict) -> None:
+        if "audio_cond_text" in batch:
+            if "audio_text_mask" not in batch:
+                raise JointAVRunnerError("audio_cond_text needs audio_text_mask")
+            pooled = masked_mean_pool(batch["audio_cond_text"], batch["audio_text_mask"])
+            batch["cond"] = self.pooler(pooled.to(next(self.pooler.parameters()).dtype))
+            return
         if "video_cond" not in batch or "text_mask" not in batch:
             raise JointAVRunnerError(
                 "runner batches need video_cond + text_mask to derive cond "
@@ -333,6 +414,7 @@ class JointAVRunner:
         checkpoints: list[str] = []
         data = self._cycle()
         last: dict[str, float] | None = None
+        task_counts: dict[str, int] = {}
         for step in range(start_step, cfg.max_steps):
             if (
                 cfg.bridge_steps is not None
@@ -343,6 +425,12 @@ class JointAVRunner:
                 self._log({"event": "phase_switch", "step": step, "phase": "full"})
             batch = self._to_device(next(data))
             self._add_cond(batch)
+            if self.task_mix is not None:
+                batch["task"] = sample_task(
+                    self.task_mix[self.trainer.phase], step, cfg.task_seed
+                )
+            task = batch.get("task", "t2va")
+            task_counts[task] = task_counts.get(task, 0) + 1
             metrics = self.trainer.train_step(batch)
             last = metrics
             if not all(torch.isfinite(torch.tensor(v)) for v in metrics.values()):
@@ -357,6 +445,7 @@ class JointAVRunner:
                         "step": step,
                         "epoch": self._epoch,
                         "phase": self.trainer.phase,
+                        "task": task,
                         "elapsed_sec": round(time.monotonic() - self._t0, 3),
                         **metrics,
                     }
@@ -368,6 +457,7 @@ class JointAVRunner:
             "resumed_from": start_step,
             "final_phase": self.trainer.phase,
             "final_metrics": last,
+            "task_counts": dict(sorted(task_counts.items())),
             "checkpoints": checkpoints,
             "metrics_log": str(self._metrics_path),
         }

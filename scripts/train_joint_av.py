@@ -5,6 +5,12 @@
 Prerequisites (GPU, see docs/gpu-acceptance-runbook.md):
   1. scripts/encode_av_latents.py  -> AV cache (av_latents.jsonl)
   2. scripts/encode_texts.py       -> text cache (text_latents.jsonl)
+  3. optional: scripts/encode_texts.py --field audio -> audio-text cache
+     (audio_caption, falls back to caption); pass --audio-text-cache plus
+     --manifest so the join cross-checks captions per index
+
+``training.task_mix`` in the config (T2VA / I2VA / V2A, optionally per
+phase) enables multi-task training; see theama.train.joint_av_runner.
 
 Real run:
 
@@ -80,8 +86,10 @@ def _smoke(args: argparse.Namespace) -> int:
         batch_size=2, channels=dims["video_dim"], frames=2, hw=4,
         ta=6, latent=dims["latent_dim"], lt=8, text_dim=text_dim,
     )
+    smoke_mix = {"t2va": 1.0, "i2va": 1.0, "v2a": 1.0}  # exercise every task
     cfg = RunnerConfig(
         out_dir=args.out,
+        task_mix=smoke_mix,
         max_steps=4,
         bridge_steps=2,  # exercises the scheduled bridge -> full switch
         log_every=1,
@@ -101,7 +109,7 @@ def _smoke(args: argparse.Namespace) -> int:
     )
     cfg2 = RunnerConfig(
         out_dir=args.out, max_steps=6, log_every=1, save_every=2,
-        device=device, dtype=args.dtype, resume="auto",
+        device=device, dtype=args.dtype, resume="auto", task_mix=smoke_mix,
     )
     summary2 = JointAVRunner(trainer2, batches, cfg2).train()
     assert summary2["resumed_from"] == 4 and summary2["steps_completed"] == 6, summary2
@@ -117,6 +125,7 @@ def _real(args: argparse.Namespace) -> int:
     from theama.data.joint_latent_loader import (
         build_joint_latent_dataloader,
         load_joint_latent_records,
+        manifest_texts,
     )
     from theama.model.audio_dit import AudioDiT
     from theama.model.wan_adapter import WanVideoAdapter
@@ -146,7 +155,12 @@ def _real(args: argparse.Namespace) -> int:
     build_cond_pooler(audio, text_dim_from_config(cfg))
     trainer = JointAVTrainer(video, audio, trainer_config(cfg))
 
-    records = load_joint_latent_records(args.av_cache, args.text_cache)
+    join_kwargs = {}
+    if args.audio_text_cache:
+        join_kwargs["audio_text_dir"] = args.audio_text_cache
+    if args.manifest:
+        join_kwargs["texts"] = manifest_texts(args.manifest)
+    records = load_joint_latent_records(args.av_cache, args.text_cache, **join_kwargs)
     print(f"joint cache: {len(records)} samples (dropped: {records.dropped})", flush=True)
     loader = build_joint_latent_dataloader(
         records,
@@ -163,6 +177,8 @@ def _real(args: argparse.Namespace) -> int:
         device=device,
         dtype=args.dtype,
         resume=args.resume,
+        task_mix=cfg["training"].get("task_mix"),
+        task_seed=args.seed,
     )
     summary = JointAVRunner(trainer, loader, run_cfg).train()
     print(json.dumps(summary, indent=2))
@@ -174,6 +190,11 @@ def main() -> int:
     ap.add_argument("--config", default=str(ROOT / "configs" / "m2_joint_av.yaml"))
     ap.add_argument("--av-cache", help="AV latent cache dir (av_latents.jsonl)")
     ap.add_argument("--text-cache", help="text latent cache dir (text_latents.jsonl)")
+    ap.add_argument("--audio-text-cache", default=None,
+                    help="audio-branch text cache (encode_texts.py --field audio); "
+                         "requires --manifest")
+    ap.add_argument("--manifest", default=None,
+                    help="AV manifest the caches were encoded from (caption cross-check)")
     ap.add_argument("--out", required=True, help="run dir (checkpoints + metrics.jsonl)")
     ap.add_argument("--steps", type=int, default=1000, help="max optimizer steps")
     ap.add_argument("--bridge-steps", type=int, default=None,
@@ -196,6 +217,8 @@ def main() -> int:
         return _smoke(args)
     if not args.av_cache or not args.text_cache:
         ap.error("--av-cache and --text-cache are required without --smoke")
+    if args.audio_text_cache and not args.manifest:
+        ap.error("--audio-text-cache requires --manifest (audio caption cross-check)")
     return _real(args)
 
 

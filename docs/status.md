@@ -1,6 +1,6 @@
 # Theama — Current status and next steps (handoff)
 
-Last updated: 2026-11-30. This file is the single entry point for any agent
+Last updated: 2026-12-06. This file is the single entry point for any agent
 (Claude, Kimi or others) continuing the work. Read it together with
 `CLAUDE.md` (RunPod M2 runbook and license boundaries),
 `docs/model-roadmap.md` and `docs/training-plan.md`.
@@ -18,8 +18,9 @@ Last updated: 2026-11-30. This file is the single entry point for any agent
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-11-30 the CPU suite stands at **693 passed** (MAGI-2-style
-A/V time alignment, `tests/test_m2_av_time_alignment.py`); the repo is now
+As of 2026-12-06 the CPU suite stands at **718 passed** (Seedance-lesson P0
+items, `tests/test_m2_seedance_p0.py`; 693 on 2026-11-30 after the MAGI-2-style
+A/V time alignment); the repo is now
 **public** (`github.com/tonythetiger168/theama`). The M5 north-star (per
 Tony 2026-11-25): top the Artificial Analysis Video Arena with-audio boards —
 T2V/editing above Wan 3.0, I2V above MAGI-2 (Seedance 2.5 now #2; see
@@ -292,6 +293,34 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    for the audio stream, a T2VA/I2VA/V2A task mix in the joint runner, and
    burned-subtitle / BGM flags in the AV manifest (all opt-in). Seedance
    outputs must never enter training.
+   **2026-12-06: all three P0 items landed (CPU only, no GPU spend)**, each
+   opt-in and bit-identical when unused:
+   - `audio_caption` (manifest, optional): `encode_texts.py --field audio`
+     builds a separate audio-text cache (falls back to `caption`);
+     `train_joint_av.py --audio-text-cache DIR --manifest M` pools the audio
+     `cond` from it while Wan keeps the main caption. The join cross-checks
+     both captions per index against the manifest (`audio_caption_mismatch`
+     / `manifest_caption_mismatch` drop reasons).
+   - `training.task_mix` (T2VA / I2VA / V2A, flat or per phase): one task
+     per step from a `(seed, step)`-seeded generator, so resume replays the
+     same sequence and the global RNG is untouched. V2A = clean video
+     (`t_v = 0`), audio loss only, frozen Wan forward skipped on the
+     latent-grid path. I2VA = clean first latent frame, video loss on the
+     remaining frames; caveat: the scalar timestep is kept (Wan's per-token
+     first-frame timestep is not modelled), so treat I2VA as approximate
+     until checked on the real adapter. Video-only T2V/I2V were left out
+     because Wan is frozen. A suggested mix is commented in
+     `configs/m2_joint_av.yaml`.
+   - `burned_subtitles` / `has_bgm` / `music_only` booleans: `check_av_manifest.py
+     --drop-burned-subtitles --drop-bgm [--drop-music-only] [--drop-unknown]
+     [--annotate-no-bgm] --write-filtered OUT` writes a filtered manifest;
+     every encode script must then use OUT so indices stay aligned.
+     `--annotate-no-bgm` appends "No background music." to the audio caption.
+   Command chain: `docs/gpu-acceptance-runbook.md` §5.3. **Not done yet**:
+   nobody fills these fields — `build_av_manifest.py` does not produce
+   `audio_caption` or the flags, so the next CPU step is an annotation path
+   (manual / licensed captioner) for real licensed clips; down-weighting
+   (instead of dropping) flagged rows is also not implemented.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
