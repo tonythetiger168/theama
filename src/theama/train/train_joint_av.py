@@ -150,7 +150,7 @@ def apply_cfg_dropout(
     unchanged (no copy, no numeric drift).
     """
     if cond.ndim != 2:
-        raise ValueError(f"cond must be 2-D (B,D), got {tuple(cond.shape)}")
+        raise ValueError(f"cond must be 2-D, got {tuple(cond.shape)}")
     if not isinstance(drop_mask, torch.Tensor) or drop_mask.dtype != torch.bool:
         raise TypeError("drop mask must be a bool tensor")
     if drop_mask.ndim != 1 or drop_mask.shape[0] != cond.shape[0]:
@@ -272,6 +272,10 @@ class JointAVTrainer:
         objective for the whole batch; ``t2va`` is the pre-task-mix step.
         Noise/timestep sampling consumes the RNG identically for every task,
         so switching tasks does not shift the random stream of later steps.
+        An optional ``weight`` (B,) float tensor in (0, 1] down-weights
+        flagged rows per-row in the loss mean (manifest_filter
+        ``--down-weight`` stamped rows); absent keeps the plain batch-mean
+        path bit-identical.
         """
         if self.optimizer is None:
             raise RuntimeError("optimizer is not initialized")
@@ -378,16 +382,47 @@ class JointAVTrainer:
                 video_pred = None  # no video loss: skip the frozen backbone
             else:
                 video_pred = self.video.predict_velocity(joint_video, t_v, video_cond)
-        audio_loss = F.mse_loss(audio_pred, audio_target)
-        loss = float(self.config["audio_loss_weight"]) * audio_loss
-        if task == "v2a" or video_pred is None:
-            video_loss = torch.zeros((), device=device)
-        else:
-            if task == "i2va":
-                video_loss = F.mse_loss(video_pred[:, :, 1:], video_target[:, :, 1:])
+        row_weight = batch.get("weight")
+        if row_weight is not None:
+            if not torch.is_tensor(row_weight) or row_weight.ndim != 1 \
+                    or row_weight.shape[0] != batch_size:
+                raise ValueError("expected weight to be a (B,) tensor")
+            row_weight = row_weight.to(device=device, dtype=audio_pred.dtype)
+            if not bool(torch.isfinite(row_weight).all()) or bool(
+                (row_weight <= 0).any() or (row_weight > 1).any()
+            ):
+                raise ValueError("weight values must be finite and in (0, 1]")
+
+            def _row_mse(pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+                dims = tuple(range(1, pred.ndim))
+                return ((pred - target) ** 2).mean(dim=dims)
+
+            denom = row_weight.sum().clamp(min=1e-8)
+            audio_loss = (row_weight * _row_mse(audio_pred, audio_target)).sum() / denom
+            loss = float(self.config["audio_loss_weight"]) * audio_loss
+            if task == "v2a" or video_pred is None:
+                video_loss = torch.zeros((), device=device)
             else:
-                video_loss = F.mse_loss(video_pred, video_target)
-            loss = loss + float(self.config["video_loss_weight"]) * video_loss
+                if task == "i2va":
+                    video_loss = (
+                        row_weight * _row_mse(video_pred[:, :, 1:], video_target[:, :, 1:])
+                    ).sum() / denom
+                else:
+                    video_loss = (
+                        row_weight * _row_mse(video_pred, video_target)
+                    ).sum() / denom
+                loss = loss + float(self.config["video_loss_weight"]) * video_loss
+        else:
+            audio_loss = F.mse_loss(audio_pred, audio_target)
+            loss = float(self.config["audio_loss_weight"]) * audio_loss
+            if task == "v2a" or video_pred is None:
+                video_loss = torch.zeros((), device=device)
+            else:
+                if task == "i2va":
+                    video_loss = F.mse_loss(video_pred[:, :, 1:], video_target[:, :, 1:])
+                else:
+                    video_loss = F.mse_loss(video_pred, video_target)
+                loss = loss + float(self.config["video_loss_weight"]) * video_loss
 
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
