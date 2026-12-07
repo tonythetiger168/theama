@@ -60,10 +60,15 @@ def main() -> int:
         parts = [f"{rejected} unusable row(s)"]
         if report["bad_json_lines"]:
             parts.append(f"{report['bad_json_lines']} bad JSON line(s)")
-        print("check_scores: " + ", ".join(parts), file=sys.stderr)
+        print(
+            "scores rejected " + " + ".join(parts)
+            + " — rerun score_eval_set to retry failures (resume re-scores "
+            "error rows)",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
