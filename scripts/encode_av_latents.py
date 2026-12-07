@@ -71,15 +71,18 @@ def main() -> int:
     from theama.data.dataset import load_manifest
 
     report = load_manifest(args.manifest)  # tolerant: errors collected, not fatal
-    samples = [
-        {
+    samples = []
+    for s in report.samples:
+        sample = {
             "video": str(s.video_path),
             "audio": str(s.audio_path),
             "caption": s.caption,
             "source": s.source,
         }
-        for s in report.samples
-    ]
+        weight = getattr(s, "weight", None)
+        if weight is not None:
+            sample["weight"] = weight  # carried into the cache manifest rows
+        samples.append(sample)
     print(f"manifest: {report.summary()}")
     if args.smoke:
         samples = samples[:2]

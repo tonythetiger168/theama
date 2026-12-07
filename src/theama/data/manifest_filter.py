@@ -32,6 +32,11 @@ class FilterOptions:
     drop_music_only: bool = False
     drop_unknown: bool = False
     annotate_no_bgm: bool = False
+    # Down-weight alternative to dropping (docs/seedance-lessons.md): keep the
+    # flagged rows but stamp them with this weight in (0, 1] so training can
+    # soften instead of excise them. Requires at least one --drop-* flag to
+    # define which rows are flagged; converts every drop into keep+weight.
+    down_weight: float | None = None
 
 
 @dataclass
@@ -41,15 +46,21 @@ class FilterReport:
     duplicates: int = 0
     dropped: dict = field(default_factory=dict)
     annotated_no_bgm: int = 0
+    down_weighted: int = 0
 
     def as_dict(self) -> dict:
-        return {
+        result = {
             "kept": self.kept,
             "invalid": self.invalid,
             "duplicates": self.duplicates,
             "dropped": self.dropped,
             "annotated_no_bgm": self.annotated_no_bgm,
         }
+        # Absent (not zero) when unused: the default-options report keeps its
+        # long-standing exact shape for gate snapshots.
+        if self.down_weighted:
+            result["down_weighted"] = self.down_weighted
+        return result
 
 
 def _annotate_no_bgm(row: dict) -> bool:
@@ -77,6 +88,20 @@ def filter_manifest(
     if out is not None and src.resolve() == out.resolve():
         raise ValueError("refusing to filter a manifest in place; choose a new out path")
 
+    if options.down_weight is not None:
+        w = float(options.down_weight)
+        if isinstance(options.down_weight, bool) or not 0.0 < w <= 1.0:
+            raise ValueError(f"down_weight must be in (0, 1], got {options.down_weight!r}")
+        if not (options.drop_burned_subtitles or options.drop_bgm
+                or options.drop_music_only):
+            raise ValueError(
+                "down_weight needs at least one --drop-* flag to define which "
+                "rows are flagged; without one it would weight nothing"
+            )
+        down_weight = w
+    else:
+        down_weight = None
+
     report_src = load_manifest(src)  # tolerant: bad rows counted, red lines rejected
     report = FilterReport(invalid=len(report_src.errors),
                           duplicates=report_src.duplicates)
@@ -100,8 +125,10 @@ def filter_manifest(
                     drop_reason = f"{name}_unknown"
                     break
         if drop_reason is not None:
-            report.dropped[drop_reason] = report.dropped.get(drop_reason, 0) + 1
-            continue
+            if down_weight is None:
+                report.dropped[drop_reason] = report.dropped.get(drop_reason, 0) + 1
+                continue
+            report.down_weighted += 1
 
         row = {
             "video": str(sample.video_path),
@@ -114,6 +141,10 @@ def filter_manifest(
         for name in FLAG_ORDER:
             if getattr(sample, name) is not None:
                 row[name] = getattr(sample, name)
+        if sample.weight is not None:
+            row["weight"] = sample.weight  # keep a stamp from an earlier pass
+        if down_weight is not None and drop_reason is not None:
+            row["weight"] = down_weight
         if options.annotate_no_bgm and sample.has_bgm is False:
             if _annotate_no_bgm(row):
                 report.annotated_no_bgm += 1
