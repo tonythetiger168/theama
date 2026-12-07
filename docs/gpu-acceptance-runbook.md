@@ -201,7 +201,15 @@ python scripts/train_joint_av.py --config configs/m2_joint_av.yaml \
 ```bash
 # 先補標註（CPU；啟發式＋人工 sidecar，見 theama.data.annotate；不載任何模型權重）
 python scripts/annotate_av_manifest.py --manifest data/av/manifest.jsonl \
-    --out data/av/manifest.annotated.jsonl --sidecar data/av/review.jsonl
+    --out data/av/manifest.annotated.jsonl   # 第一次不帶 --sidecar，留下偵測分數供校準
+# 校準（第一次用真實素材時做一次；約 50 段，人工約 30–40 分鐘）
+python scripts/make_review_sheet.py --manifest data/av/manifest.annotated.jsonl \
+    --out data/av/review --n 50          # 用瀏覽器開 data/av/review/review.html 標註
+python scripts/calibrate_annotations.py --manifest data/av/manifest.annotated.jsonl \
+    --sidecar data/av/review/review.jsonl --write-thresholds data/av/annotate_thresholds.json
+python scripts/annotate_av_manifest.py --manifest data/av/manifest.jsonl \
+    --out data/av/manifest.annotated.jsonl --sidecar data/av/review/review.jsonl \
+    --thresholds data/av/annotate_thresholds.json
 # P0-3：先依品質旗標過濾，之後「所有」encode 都吃過濾後的 manifest（index 才對得上）
 python scripts/check_av_manifest.py --manifest data/av/manifest.annotated.jsonl \
     --drop-burned-subtitles --drop-bgm --annotate-no-bgm \

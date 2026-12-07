@@ -44,6 +44,8 @@ def main() -> int:
                     help="human-reviewed jsonl ({video, <fields>}); overrides everything")
     ap.add_argument("--fields", default=",".join(FIELDS),
                     help=f"comma-separated subset of {','.join(FIELDS)}")
+    ap.add_argument("--thresholds", default=None,
+                    help="calibrated thresholds JSON from calibrate_annotations.py")
     ap.add_argument("--seconds", type=float, default=5.0,
                     help="seconds of each clip to analyse (default 5, the training length)")
     args = ap.parse_args()
@@ -53,9 +55,9 @@ def main() -> int:
         sidecar = load_sidecar(args.sidecar) if args.sidecar else None
         report = annotate_manifest(
             args.manifest, args.out, fields=fields, sidecar=sidecar,
-            seconds=args.seconds, progress=lambda m: print(m, file=sys.stderr, flush=True),
+            seconds=args.seconds, thresholds=args.thresholds, progress=lambda m: print(m, file=sys.stderr, flush=True),
         )
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     summary = report.as_dict()
