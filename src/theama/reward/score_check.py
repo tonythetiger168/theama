@@ -34,6 +34,16 @@ Drop reasons are checked root-cause first:
      Mixing reward models makes cross-row margins meaningless, so the
      gate can enforce a single scorer; with ``reward=None`` the check is
      off and the ``rewards`` histogram only makes mixing visible.
+  5. ``duplicate_video`` — two usable rows name the same ``video`` path.
+     score_eval_set writes its output file atomically per run, but merging
+     per-shard files from parallel GPU workers (plain ``cat``) produces
+     exactly this, and build_pairs would then compare a video against
+     itself whenever the duplicates carry different ``overall`` values
+     (the ``worst is best`` guard is object identity, and margin
+     filtering does not catch a >margin self-pair). Later row wins —
+     the same rule as ``score.load_successful_scores`` — so the earlier
+     row is displaced into ``dropped_rows`` and never reaches
+     ``usable_rows``.
 
 Pure: no imports beyond the stdlib and no file reads of its own —
 scores rows only *reference* video paths (make_pref_pairs never opens
@@ -53,6 +63,7 @@ DROP_REASONS = (
     "missing_keys",
     "non_finite_score",
     "reward_mismatch",
+    "duplicate_video",
 )
 
 # Rows without a per-row ``reward`` tag predate tagging; treat them as the
@@ -94,6 +105,13 @@ def validate_scores(text: str, reward: str | None = None) -> dict:
     and ``rewards`` (histogram of the ``reward`` tag across parsed rows,
     sorted by tag — visibility into mixed-scorer files even when the
     ``reward`` filter is off).
+
+    Duplicate ``video`` paths among otherwise-usable rows are resolved
+    later-row-wins: the earlier row is displaced into ``dropped_rows``
+    with reason ``duplicate_video`` (its ``line`` is the original line,
+    so displaced entries can appear out of line order) and only the
+    last occurrence reaches ``usable_rows``. Rows rejected for any
+    other reason never participate in duplicate accounting.
     """
     usable_rows: list[dict] = []
     dropped_rows: list[dict] = []
@@ -101,6 +119,11 @@ def validate_scores(text: str, reward: str | None = None) -> dict:
     rewards: dict[str, int] = {}
     rows = 0
     bad_json_lines = 0
+    # video path -> index into ``kept`` for usable rows, so a duplicate
+    # displaces the earlier row (later row wins, mirroring
+    # score.load_successful_scores).
+    seen: dict[str, int] = {}
+    kept: list[tuple[int, dict] | None] = []
     for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
@@ -116,7 +139,24 @@ def validate_scores(text: str, reward: str | None = None) -> dict:
                 rewards[tag] = rewards.get(tag, 0) + 1
         reason, detail = classify_row(row, reward=reward)
         if reason is None:
-            usable_rows.append(row)
+            video = row["video"]
+            if video in seen:
+                prev_idx = seen[video]
+                prev = kept[prev_idx]
+                assert prev is not None
+                counts["duplicate_video"] += 1
+                dropped_rows.append(
+                    {
+                        "line": prev[0],
+                        "prompt_id": prev[1].get("prompt_id"),
+                        "video": video,
+                        "reason": "duplicate_video",
+                        "detail": f"displaced by later row on line {lineno}",
+                    }
+                )
+                kept[prev_idx] = None
+            seen[video] = len(kept)
+            kept.append((lineno, row))
         else:
             counts[reason] += 1
             dropped_rows.append(
@@ -130,6 +170,7 @@ def validate_scores(text: str, reward: str | None = None) -> dict:
                     "detail": detail,
                 }
             )
+    usable_rows = [entry[1] for entry in kept if entry is not None]
     return {
         "rows": rows,
         "usable": len(usable_rows),

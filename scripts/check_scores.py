@@ -6,7 +6,8 @@
 
 Exit code 0 when every row is a usable success row, 1 otherwise — scorer
 failure rows, schema violations, non-finite scores, reward-model
-mismatches (with ``--reward``), or bad JSON lines. Prints a JSON summary
+mismatches (with ``--reward``), duplicate video paths (later row wins),
+or bad JSON lines. Prints a JSON summary
 and, with ``--show-errors``, every rejected row. scripts/make_pref_pairs.py
 applies the same rules before it builds pairs, so a file this gate
 rejects never reaches the pair builder — failure rows are retried by
@@ -59,15 +60,10 @@ def main() -> int:
         parts = [f"{rejected} unusable row(s)"]
         if report["bad_json_lines"]:
             parts.append(f"{report['bad_json_lines']} bad JSON line(s)")
-        print(
-            "scores rejected " + " + ".join(parts)
-            + " — rerun score_eval_set to retry failures (resume re-scores "
-            "error rows)",
-            file=sys.stderr,
-        )
+        print("check_scores: " + ", ".join(parts), file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
