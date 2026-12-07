@@ -11,6 +11,16 @@ Manifest format: one JSON object per line (jsonl) with keys
 against the manifest's parent directory. Unknown keys are ignored so the
 format can grow (duration, fps, license url, ...) without breaking readers.
 
+Optional keys (docs/seedance-lessons.md P0; absent = previous behaviour):
+
+  * ``audio_caption`` — non-empty string describing only the soundtrack
+    (ambience, speech content, music yes/no). The audio branch is
+    conditioned on it; :attr:`AVSample.audio_text` falls back to
+    ``caption`` when absent.
+  * ``burned_subtitles``, ``has_bgm``, ``music_only`` — JSON booleans
+    (``null`` = unknown) used by ``scripts/check_av_manifest.py`` to filter
+    rows with hard-coded subtitles or background music before encoding.
+
 Tolerant mode (default) drops bad rows into ``report.errors`` and keeps
 going — one corrupt line must not kill a multi-hour training launch. Strict
 mode raises on the first bad row for CI/validation use. Forbidden sources
@@ -32,6 +42,9 @@ FORBIDDEN_SOURCES = ("minimax", "hailuo", "h3-", "ltx", "lightricks")
 
 REQUIRED_KEYS = ("video", "audio", "caption", "source")
 
+# Optional boolean quality flags (None = not annotated).
+QUALITY_FLAGS = ("burned_subtitles", "has_bgm", "music_only")
+
 _RAW_SNIPPET = 120
 
 
@@ -41,6 +54,18 @@ class AVSample:
     audio_path: Path
     caption: str
     source: str  # data-card source id, e.g. "pexels:12345"
+    audio_caption: str | None = None  # soundtrack-only caption (optional)
+    burned_subtitles: bool | None = None
+    has_bgm: bool | None = None
+    music_only: bool | None = None
+
+    @property
+    def audio_text(self) -> str:
+        """Text the audio branch is conditioned on (``audio_caption`` or ``caption``)."""
+        return self.audio_caption or self.caption
+
+    def flags(self) -> dict[str, bool | None]:
+        return {name: getattr(self, name) for name in QUALITY_FLAGS}
 
 
 @dataclass(frozen=True)
@@ -70,10 +95,12 @@ class ManifestReport:
     duplicates: int = 0
 
     def summary(self) -> dict:
+        """Counts for CLI reports. ``audio_caption``/``flags`` keys appear only
+        when some sample uses the optional fields (legacy output unchanged)."""
         sources: dict[str, int] = {}
         for s in self.samples:
             sources[s.source] = sources.get(s.source, 0) + 1
-        return {
+        out = {
             "samples": len(self.samples),
             "errors": len(self.errors),
             "duplicates": self.duplicates,
@@ -82,6 +109,18 @@ class ManifestReport:
                 1 for e in self.errors if e.kind == "forbidden_source"
             ),
         }
+        if any(s.audio_caption for s in self.samples):
+            out["audio_caption"] = sum(1 for s in self.samples if s.audio_caption)
+        if any(getattr(s, n) is not None for s in self.samples for n in QUALITY_FLAGS):
+            out["flags"] = {
+                name: {
+                    "true": sum(1 for s in self.samples if getattr(s, name) is True),
+                    "false": sum(1 for s in self.samples if getattr(s, name) is False),
+                    "unknown": sum(1 for s in self.samples if getattr(s, name) is None),
+                }
+                for name in QUALITY_FLAGS
+            }
+        return out
 
 
 def check_source(source: str) -> None:
@@ -117,6 +156,18 @@ def parse_manifest_row(
         values[key] = value.strip()
     check_source(values["source"])
 
+    audio_caption = obj.get("audio_caption")
+    if audio_caption is not None:
+        if not isinstance(audio_caption, str) or not audio_caption.strip():
+            raise ValueError("key 'audio_caption' must be a non-empty string or null")
+        audio_caption = audio_caption.strip()
+    flags: dict[str, bool | None] = {}
+    for name in QUALITY_FLAGS:
+        value = obj.get(name)
+        if value is not None and not isinstance(value, bool):
+            raise ValueError(f"key {name!r} must be a JSON boolean or null")
+        flags[name] = value
+
     def _resolve(p: str) -> Path:
         path = Path(p)
         return path if path.is_absolute() else (base_dir / path)
@@ -126,6 +177,8 @@ def parse_manifest_row(
         audio_path=_resolve(values["audio"]),
         caption=values["caption"],
         source=values["source"],
+        audio_caption=audio_caption,
+        **flags,
     )
 
 

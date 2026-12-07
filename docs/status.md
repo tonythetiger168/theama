@@ -1,6 +1,6 @@
 # Theama — Current status and next steps (handoff)
 
-Last updated: 2026-11-30. This file is the single entry point for any agent
+Last updated: 2026-12-07. This file is the single entry point for any agent
 (Claude, Kimi or others) continuing the work. Read it together with
 `CLAUDE.md` (RunPod M2 runbook and license boundaries),
 `docs/model-roadmap.md` and `docs/training-plan.md`.
@@ -18,8 +18,10 @@ Last updated: 2026-11-30. This file is the single entry point for any agent
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-11-30 the CPU suite stands at **693 passed** (MAGI-2-style
-A/V time alignment, `tests/test_m2_av_time_alignment.py`); the repo is now
+As of 2026-12-07 the CPU suite stands at **731 passed** (manifest annotation,
+`tests/test_m2_annotate.py`; 718 on 2026-12-06 after the Seedance-lesson P0
+items, `tests/test_m2_seedance_p0.py`; 693 on 2026-11-30 after the MAGI-2-style
+A/V time alignment); the repo is now
 **public** (`github.com/tonythetiger168/theama`). The M5 north-star (per
 Tony 2026-11-25): top the Artificial Analysis Video Arena with-audio boards —
 T2V/editing above Wan 3.0, I2V above MAGI-2 (Seedance 2.5 now #2; see
@@ -61,6 +63,17 @@ meaningful: the smoke seeded only its tensor generator, so each variant drew
 different flow-match timesteps (t_audio_mean column). Fixed afterwards in PR #9
 (`run_wan_smoke` now seeds the global RNG; regression test added). Whether
 `time_rope` improves A/V sync can only be measured after training on real data.
+
+**Re-run 2026-12-01** (pod `8rijjs9xezuzcn`, A40, ~$0.05, deleted; commit
+`689f5ad` with the RNG fix; results on trinity `...\results\runpod\m2-ab-pr9-689f5ad\`):
+timesteps now identical across variants (t_audio_mean 0.151), and all three
+variants report the **same** bf16 metrics (loss 4.531 / audio 2.609 / video
+1.922 / grad norm 0.895; peak 9.54 GiB). Not a plumbing bug: a CPU check of
+the same `wan_blocks` path shows the flags do change float32 outputs (~0.5%),
+but with 3 video tokens and near-uniform attention at random init the change
+is below bf16 resolution. Conclusion: this smoke is a contract/stability gate
+only; it cannot rank `time_rope`/`qk_norm`. Compare them on real AV data
+(bridge-warmup loss curves and A/V-sync), not with more random-data smokes.
 
 ## RunPod run 2026-11-26/27 (A40): full 50-prompt M1 generation
 
@@ -275,6 +288,58 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    red flag is cleared** (baseline audio loss 2.52 / grad norm 0.55, back at
    external-path scale). Bridge-warmup is unblocked on the code side; it now
    needs real licensed AV data.
+   **2026-12-01 (Seedance lessons, `docs/seedance-lessons.md`)**: Seedance
+   3.0 is not announced; lessons come from the 1.0/1.5 pro/2.0 reports and
+   the 2.5 blog. CPU-side P0 before bridge-warmup: optional `audio_caption`
+   for the audio stream, a T2VA/I2VA/V2A task mix in the joint runner, and
+   burned-subtitle / BGM flags in the AV manifest (all opt-in). Seedance
+   outputs must never enter training.
+   **2026-12-06: all three P0 items landed (CPU only, no GPU spend)**, each
+   opt-in and bit-identical when unused:
+   - `audio_caption` (manifest, optional): `encode_texts.py --field audio`
+     builds a separate audio-text cache (falls back to `caption`);
+     `train_joint_av.py --audio-text-cache DIR --manifest M` pools the audio
+     `cond` from it while Wan keeps the main caption. The join cross-checks
+     both captions per index against the manifest (`audio_caption_mismatch`
+     / `manifest_caption_mismatch` drop reasons).
+   - `training.task_mix` (T2VA / I2VA / V2A, flat or per phase): one task
+     per step from a `(seed, step)`-seeded generator, so resume replays the
+     same sequence and the global RNG is untouched. V2A = clean video
+     (`t_v = 0`), audio loss only, frozen Wan forward skipped on the
+     latent-grid path. I2VA = clean first latent frame, video loss on the
+     remaining frames; caveat: the scalar timestep is kept (Wan's per-token
+     first-frame timestep is not modelled), so treat I2VA as approximate
+     until checked on the real adapter. Video-only T2V/I2V were left out
+     because Wan is frozen. A suggested mix is commented in
+     `configs/m2_joint_av.yaml`.
+   - `burned_subtitles` / `has_bgm` / `music_only` booleans: `check_av_manifest.py
+     --drop-burned-subtitles --drop-bgm [--drop-music-only] [--drop-unknown]
+     [--annotate-no-bgm] --write-filtered OUT` writes a filtered manifest;
+     every encode script must then use OUT so indices stay aligned.
+     `--annotate-no-bgm` appends "No background music." to the audio caption.
+   Command chain: `docs/gpu-acceptance-runbook.md` §5.3.
+   **2026-12-07: annotation path landed** — `scripts/annotate_av_manifest.py`
+   (`theama.data.annotate`, numpy + the existing ffmpeg decoders, no model
+   weights, no GPU) fills `audio_caption`, `has_bgm`, `music_only`,
+   `burned_subtitles`. Precedence per field: human sidecar jsonl > value
+   already in the manifest > heuristic; ambiguous scores stay null; each row
+   gets an `annotation` object (source + detector scores, `heuristic-v1`).
+   Detectors: music = sustained tonal pitch-class profile over 0.25 s;
+   speech = 2–8 Hz envelope modulation × voice-band energy; sharp events =
+   broadband spectral-flux peaks; subtitles = bright stroke edges in the
+   bottom band (densest column quarter) clearly above the mid-frame band, in
+   ≥ 40% of frames. `audio_caption` is a coarse English template (loudness,
+   speech, music, events, "No background music.").
+   **Calibration caveat**: thresholds are tuned on synthetic signals and
+   PIL-rendered frames only (`tests/test_m2_annotate.py`). Known blind
+   spots: diegetic music (street musician) counts as BGM; static bottom-of-
+   frame text (shop sign, watermark) counts as subtitles; non-tonal music
+   (drums only) is missed. **Next step**: once real licensed clips exist,
+   hand-label ~50 of them into a sidecar, compare against the heuristic,
+   adjust thresholds, and keep the sidecar as the review record. An open-
+   weight audio captioner could replace the template later, but only after
+   a license check (weights *and* its training data terms); none is wired in.
+   Down-weighting (instead of dropping) flagged rows is still not implemented.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every

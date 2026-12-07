@@ -8,6 +8,15 @@ Exit code 0 when every row is usable, 1 otherwise (schema violations, bad
 JSON, or forbidden sources such as MiniMax H3 / LTX). Prints a JSON summary
 and, with ``--show-errors``, every rejected row. Intended for CI gating and
 pre-launch checks; the training dataset loader applies the same rules.
+
+Quality-flag filtering (opt-in, docs/seedance-lessons.md P0-3)::
+
+    python scripts/check_av_manifest.py --manifest data/av_manifest.jsonl \
+        --drop-burned-subtitles --drop-bgm --annotate-no-bgm \
+        --write-filtered data/av_manifest.filtered.jsonl
+
+Without ``--write-filtered`` the drop options are a dry run (counts only).
+Feed the filtered manifest to *every* encode script so indices stay aligned.
 """
 
 from __future__ import annotations
@@ -21,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from theama.data.dataset import load_manifest  # noqa: E402
+from theama.data.manifest_filter import FilterOptions, filter_manifest  # noqa: E402
 
 
 def main() -> int:
@@ -31,6 +41,20 @@ def main() -> int:
         action="store_true",
         help="print every rejected row (lineno/kind/message/raw)",
     )
+    ap.add_argument("--drop-burned-subtitles", action="store_true",
+                    help="drop rows flagged burned_subtitles: true")
+    ap.add_argument("--drop-bgm", action="store_true",
+                    help="drop rows flagged has_bgm: true")
+    ap.add_argument("--drop-music-only", action="store_true",
+                    help="drop rows flagged music_only: true")
+    ap.add_argument("--drop-unknown", action="store_true",
+                    help="with a --drop-* option, also drop rows where that "
+                         "flag is unannotated (null/missing)")
+    ap.add_argument("--annotate-no-bgm", action="store_true",
+                    help='append "No background music." to the audio caption '
+                         "of rows flagged has_bgm: false")
+    ap.add_argument("--write-filtered", metavar="PATH", default=None,
+                    help="write the kept rows to a new manifest")
     args = ap.parse_args()
 
     try:
@@ -39,7 +63,22 @@ def main() -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-    print(json.dumps(report.summary(), indent=2))
+    summary = report.summary()
+    options = FilterOptions(
+        drop_burned_subtitles=args.drop_burned_subtitles,
+        drop_bgm=args.drop_bgm,
+        drop_music_only=args.drop_music_only,
+        drop_unknown=args.drop_unknown,
+        annotate_no_bgm=args.annotate_no_bgm,
+    )
+    filtering = args.write_filtered is not None or options != FilterOptions()
+    if filtering:
+        summary["filter"] = filter_manifest(
+            args.manifest, args.write_filtered, options
+        ).as_dict()
+        if args.write_filtered:
+            summary["filter"]["written"] = args.write_filtered
+    print(json.dumps(summary, indent=2))
     if args.show_errors:
         for err in report.errors:
             print(json.dumps(err.as_dict()), file=sys.stderr)

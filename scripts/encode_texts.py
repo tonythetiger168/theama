@@ -28,6 +28,13 @@ file is written (previous behaviour).
     python scripts/encode_texts.py \
         --manifest data/av/manifest.jsonl --out data/av/texts \
         --model ti2v-5b
+
+Audio-branch text (docs/seedance-lessons.md P0-1): ``--field audio``
+encodes each row's ``audio_caption`` (falling back to ``caption``) into a
+*separate* cache dir, which train_joint_av.py takes as --audio-text-cache::
+
+    python scripts/encode_texts.py --field audio \
+        --manifest data/av/manifest.jsonl --out data/av/audio_texts
 """
 
 from __future__ import annotations
@@ -51,6 +58,9 @@ def main() -> int:
                     help="override text encoder repo id (default: --model repo)")
     ap.add_argument("--max-length", type=int, default=512,
                     help="umT5 padded sequence length (Wan default 512)")
+    ap.add_argument("--field", choices=["caption", "audio"], default="caption",
+                    help="caption = main (video) caption; audio = audio_caption "
+                         "with fallback to caption, for the audio branch")
     ap.add_argument("--smoke", action="store_true", help="encode only 2 samples")
     ap.add_argument("--limit", type=int, default=None, help="encode at most N samples")
     ap.add_argument("--no-resume", action="store_true",
@@ -69,7 +79,10 @@ def main() -> int:
     from theama.data.dataset import load_manifest
 
     report = load_manifest(args.manifest)  # tolerant: errors collected, not fatal
-    samples = [{"caption": s.caption} for s in report.samples]
+    samples = [
+        {"caption": s.audio_text if args.field == "audio" else s.caption}
+        for s in report.samples
+    ]
     print(f"manifest: {report.summary()}")
     if args.smoke:
         samples = samples[:2]

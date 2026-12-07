@@ -194,6 +194,35 @@ python scripts/train_joint_av.py --config configs/m2_joint_av.yaml \
 勿刪檔重跑。定期用最新 ckpt 做一次短推理目檢 AV sync（gate：offset
 < 40ms，見 config acceptance）。
 
+### 5.3 Seedance P0 選項（opt-in；`docs/seedance-lessons.md`）
+
+三項皆預設關閉，不加旗標時 5.1／5.2 行為不變。要用時：
+
+```bash
+# 先補標註（CPU；啟發式＋人工 sidecar，見 theama.data.annotate；不載任何模型權重）
+python scripts/annotate_av_manifest.py --manifest data/av/manifest.jsonl \
+    --out data/av/manifest.annotated.jsonl --sidecar data/av/review.jsonl
+# P0-3：先依品質旗標過濾，之後「所有」encode 都吃過濾後的 manifest（index 才對得上）
+python scripts/check_av_manifest.py --manifest data/av/manifest.annotated.jsonl \
+    --drop-burned-subtitles --drop-bgm --annotate-no-bgm \
+    --write-filtered data/av/manifest.filtered.jsonl
+# P0-1：audio_caption（缺值退回 caption）另建一份 text cache
+python scripts/encode_texts.py --field audio --manifest data/av/manifest.filtered.jsonl \
+    --out data/av/audio_texts --encoder Wan-AI/Wan2.2-T2V-A14B-Diffusers
+# 訓練：--audio-text-cache 必須搭 --manifest（逐 index 交叉核對 caption／audio caption）
+python scripts/train_joint_av.py --config configs/m2_joint_av_dev.yaml \
+    --av-cache data/av/latents_dev --text-cache data/av/texts \
+    --audio-text-cache data/av/audio_texts --manifest data/av/manifest.filtered.jsonl \
+    --out runs/m2_p0 --steps 20 --bridge-steps 10 --batch-size 1 --dtype bf16
+```
+
+P0-2 task mix 寫在 config 的 `training.task_mix`（見 `configs/m2_joint_av.yaml`
+註解；bridge 階段以 V2A 為主）。metrics.jsonl 每列多一個 `task`，summary
+多 `task_counts`；V2A 步的 `video_loss` 記為 0（不跑凍結的 Wan 前向）。
+**驗收**：trainer 印 `dropped` 時沒有 `audio_caption_mismatch`／
+`manifest_caption_mismatch`（有就代表 cache 不是從同一份 manifest 建的）；
+各 task 的 audio loss 皆 finite 且下降。
+
 ## 回報格式（貼回 hourly agent 或寫 docs/gpu-results.md）
 
 每完成一節回報：`{step, command, exit_code, summary.json 內容, GPU 型號/VRAM, 耗時}`。

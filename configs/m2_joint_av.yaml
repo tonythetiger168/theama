@@ -34,6 +34,12 @@ training:
   sigma: 1.0
   time_scale: 1000.0
   cfg_dropout: 0.1  # CFG text-cond dropout (null rows) — enables modality-aware CFG at inference
+  # Multi-task mix (docs/seedance-lessons.md P0-2). Absent = every step is t2va.
+  # Recommended for the first real bridge warmup (V2A trains A/V alignment
+  # most cheaply; I2VA uses TI2V first-frame conditioning):
+  # task_mix:
+  #   bridge: {v2a: 0.7, t2va: 0.2, i2va: 0.1}
+  #   full: {t2va: 0.4, i2va: 0.3, v2a: 0.3}
 acceptance:
   av_sync_offset_ms_max: 40
   human_belonging_score_min: 7
