@@ -51,7 +51,7 @@ PR #9 已加 `time_rope`（共享時間軸 RoPE）與 `qk_norm`；預算為單�
 
 ## 下一步（給接手的 agent）
 
-1. ~~CPU 先做 P0 三項~~ **已完成 2026-12-06**：`audio_caption`（`encode_texts.py --field audio` → `train_joint_av.py --audio-text-cache --manifest`）、`training.task_mix`（T2VA／I2VA／V2A，可分 phase）、`burned_subtitles`／`has_bgm`／`music_only` 旗標（`check_av_manifest.py --drop-* --write-filtered`）。皆 opt-in，CPU 測試在 `tests/test_m2_seedance_p0.py`；用法見 `docs/gpu-acceptance-runbook.md` §5.3。
+1. ~~CPU 先做 P0 三項~~ **已完成 2026-12-06**：`audio_caption`（`encode_texts.py --field audio` → `train_joint_av.py --audio-text-cache --manifest`）、`training.task_mix`（T2VA／I2VA／V2A，可分 phase）、`burned_subtitles`／`has_bgm`／`music_only` 旗標（`check_av_manifest.py --drop-* --write-filtered`）。皆 opt-in，CPU 測試在 `tests/test_m2_seedance_p0.py`；用法見 `docs/gpu-acceptance-runbook.md` §5.3。 2026-12-07 補上 CPU 標註流程 `scripts/annotate_av_manifest.py`（啟發式＋人工 sidecar，門檻僅以合成訊號校準，需用真實授權素材人工抽查後再調）。
 2. 下一次 A40 bridge-warmup 時，用 `time_rope`＋`qk_norm`＋V2A 為主的 task mix，並固定全部 RNG 種子（見 `docs/status.md` 2026-11-30 A/B 說明）。
 3. Seedance 3.0 若發布：只更新本檔與 `docs/model-roadmap.md` 的競品表，讀官方技術報告；仍不得用其輸出。
 

@@ -1,6 +1,6 @@
 # Theama — Current status and next steps (handoff)
 
-Last updated: 2026-12-06. This file is the single entry point for any agent
+Last updated: 2026-12-07. This file is the single entry point for any agent
 (Claude, Kimi or others) continuing the work. Read it together with
 `CLAUDE.md` (RunPod M2 runbook and license boundaries),
 `docs/model-roadmap.md` and `docs/training-plan.md`.
@@ -18,7 +18,8 @@ Last updated: 2026-12-06. This file is the single entry point for any agent
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-12-06 the CPU suite stands at **718 passed** (Seedance-lesson P0
+As of 2026-12-07 the CPU suite stands at **731 passed** (manifest annotation,
+`tests/test_m2_annotate.py`; 718 on 2026-12-06 after the Seedance-lesson P0
 items, `tests/test_m2_seedance_p0.py`; 693 on 2026-11-30 after the MAGI-2-style
 A/V time alignment); the repo is now
 **public** (`github.com/tonythetiger168/theama`). The M5 north-star (per
@@ -316,11 +317,29 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
      [--annotate-no-bgm] --write-filtered OUT` writes a filtered manifest;
      every encode script must then use OUT so indices stay aligned.
      `--annotate-no-bgm` appends "No background music." to the audio caption.
-   Command chain: `docs/gpu-acceptance-runbook.md` §5.3. **Not done yet**:
-   nobody fills these fields — `build_av_manifest.py` does not produce
-   `audio_caption` or the flags, so the next CPU step is an annotation path
-   (manual / licensed captioner) for real licensed clips; down-weighting
-   (instead of dropping) flagged rows is also not implemented.
+   Command chain: `docs/gpu-acceptance-runbook.md` §5.3.
+   **2026-12-07: annotation path landed** — `scripts/annotate_av_manifest.py`
+   (`theama.data.annotate`, numpy + the existing ffmpeg decoders, no model
+   weights, no GPU) fills `audio_caption`, `has_bgm`, `music_only`,
+   `burned_subtitles`. Precedence per field: human sidecar jsonl > value
+   already in the manifest > heuristic; ambiguous scores stay null; each row
+   gets an `annotation` object (source + detector scores, `heuristic-v1`).
+   Detectors: music = sustained tonal pitch-class profile over 0.25 s;
+   speech = 2–8 Hz envelope modulation × voice-band energy; sharp events =
+   broadband spectral-flux peaks; subtitles = bright stroke edges in the
+   bottom band (densest column quarter) clearly above the mid-frame band, in
+   ≥ 40% of frames. `audio_caption` is a coarse English template (loudness,
+   speech, music, events, "No background music.").
+   **Calibration caveat**: thresholds are tuned on synthetic signals and
+   PIL-rendered frames only (`tests/test_m2_annotate.py`). Known blind
+   spots: diegetic music (street musician) counts as BGM; static bottom-of-
+   frame text (shop sign, watermark) counts as subtitles; non-tonal music
+   (drums only) is missed. **Next step**: once real licensed clips exist,
+   hand-label ~50 of them into a sidecar, compare against the heuristic,
+   adjust thresholds, and keep the sidecar as the review record. An open-
+   weight audio captioner could replace the template later, but only after
+   a license check (weights *and* its training data terms); none is wired in.
+   Down-weighting (instead of dropping) flagged rows is still not implemented.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every

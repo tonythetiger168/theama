@@ -199,8 +199,11 @@ python scripts/train_joint_av.py --config configs/m2_joint_av.yaml \
 三項皆預設關閉，不加旗標時 5.1／5.2 行為不變。要用時：
 
 ```bash
+# 先補標註（CPU；啟發式＋人工 sidecar，見 theama.data.annotate；不載任何模型權重）
+python scripts/annotate_av_manifest.py --manifest data/av/manifest.jsonl \
+    --out data/av/manifest.annotated.jsonl --sidecar data/av/review.jsonl
 # P0-3：先依品質旗標過濾，之後「所有」encode 都吃過濾後的 manifest（index 才對得上）
-python scripts/check_av_manifest.py --manifest data/av/manifest.jsonl \
+python scripts/check_av_manifest.py --manifest data/av/manifest.annotated.jsonl \
     --drop-burned-subtitles --drop-bgm --annotate-no-bgm \
     --write-filtered data/av/manifest.filtered.jsonl
 # P0-1：audio_caption（缺值退回 caption）另建一份 text cache
