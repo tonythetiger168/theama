@@ -18,8 +18,10 @@ Last updated: 2026-12-07. This file is the single entry point for any agent
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-12-07 the CPU suite stands at **731 passed** (manifest annotation,
-`tests/test_m2_annotate.py`; 718 on 2026-12-06 after the Seedance-lesson P0
+As of 2026-12-07 the CPU suite stands at **739 passed, 1 skipped** (manifest
+annotation + review/calibration, `tests/test_m2_annotate.py`,
+`tests/test_m2_annotation_review.py`; the skip is the browser test when
+Python Playwright is absent; 718 on 2026-12-06 after the Seedance-lesson P0
 items, `tests/test_m2_seedance_p0.py`; 693 on 2026-11-30 after the MAGI-2-style
 A/V time alignment); the repo is now
 **public** (`github.com/tonythetiger168/theama`). The M5 north-star (per
@@ -340,6 +342,24 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    weight audio captioner could replace the template later, but only after
    a license check (weights *and* its training data terms); none is wired in.
    Down-weighting (instead of dropping) flagged rows is still not implemented.
+   **2026-12-07 (later): calibration tooling landed** —
+   `scripts/make_review_sheet.py` picks a stratified sample (round-robin over
+   the heuristic has_bgm × burned_subtitles buckets) and writes an offline
+   `review.html` (zh-TW UI; play video+audio in sync, yes/no/? per flag,
+   edit the suggested English audio caption, autosave in localStorage,
+   "下載 review.jsonl" = sidecar keyed by absolute video path; verified in
+   headless Chromium). `scripts/calibrate_annotations.py` prints per-field
+   confusion (heuristic→human) and proposes lo/hi thresholds reaching 0.9
+   precision with ≥5 labels per class (`insufficient` / `overlap` keep the
+   defaults); `annotate_av_manifest.py --thresholds` applies them and marks
+   `calibrated: true` in provenance. Command chain: runbook §5.3.
+   **Blocked on Tony (data, not code)**: a folder of licensed clips on
+   trinity — ideally 200+ so the 50-clip sample has enough music and
+   subtitle positives — each `<stem>.mp4` + `<stem>.wav` + `<stem>.txt`
+   (English caption) with a known clean source (Pexels/Mixkit-style
+   license; never Seedance/H3/LTX outputs), plus ~30–40 min to label the
+   page. Then an agent runs build → annotate → review sheet → (Tony labels)
+   → calibrate → re-annotate, all CPU.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
