@@ -188,7 +188,7 @@ def test_model_path_preserved_as_given_string():
     comp = cmp7a.build_comparison(_entries(
         ("a", _summary("a")), ("b", _summary("b")),
     ))
-    assert comp["models"][0"][0] if False else comp["models"][0]["path"] == "a.summary.json"
+    assert comp["models"][0]["path"] == "a.summary.json"
     assert isinstance(comp["models"][0]["path"], str)
 
 
