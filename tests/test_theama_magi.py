@@ -301,15 +301,6 @@ def test_cli_smoke(tmp_path, capsys):
     assert (tmp_path / "run" / "summary.json").exists()
 
 
-def test_cli_real_requires_caches(tmp_path):
-    spec = importlib.util.spec_from_file_location("train_theama_magi_cli2",
-                                                  ROOT / "scripts" / "train_theama_magi.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    with pytest.raises(SystemExit):
-        mod.main(["--out", str(tmp_path / "r")])
-
-
 def _cli(name):
     spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "train_theama_magi.py")
     mod = importlib.util.module_from_spec(spec)
@@ -317,32 +308,33 @@ def _cli(name):
     return mod
 
 
-def test_cli_real_fails_closed_without_rights_before_loading(tmp_path, monkeypatch):
-    mod = _cli("train_theama_magi_cli3")
+@pytest.mark.parametrize("extra", [
+    [],
+    ["--av-cache", "a", "--text-cache", "t"],
+    ["--av-cache", "a", "--text-cache", "t", "--manifest", "m.jsonl"],
+])
+def test_cli_real_training_blocked_before_loading(tmp_path, monkeypatch, extra):
+    mod = _cli("train_theama_magi_cli_block")
     import theama.data.joint_latent_loader as jl
 
     def boom(*a, **k):
-        raise AssertionError("cache must not be read before the rights gate")
+        raise AssertionError("nothing may be loaded while real training is blocked")
 
     monkeypatch.setattr(jl, "load_joint_latent_records", boom)
     monkeypatch.setattr(mod, "_build", boom)
-    base = ["--out", str(tmp_path / "r"), "--av-cache", "a", "--text-cache", "t"]
-    with pytest.raises(SystemExit, match="refusing real-cache training"):
-        mod.main(base)
-    approval = tmp_path / "approval.json"
-    approval.write_text("{}")
-    with pytest.raises(SystemExit, match="digest mismatch"):
-        mod.main([*base, "--rights-approval", str(approval), "--rights-sha256", "0" * 64])
-    with pytest.raises(SystemExit, match="not found"):
-        mod.main([*base, "--rights-approval", str(tmp_path / "x"), "--rights-sha256", "0" * 64])
+    with pytest.raises(SystemExit, match="real-cache training is blocked"):
+        mod.main(["--out", str(tmp_path / "r"), *extra])
     assert not (tmp_path / "r").exists()
 
 
-def test_rights_gate_accepts_matching_digest(tmp_path):
-    import hashlib
-
-    mod = _cli("train_theama_magi_cli4")
-    approval = tmp_path / "approval.json"
-    approval.write_bytes(b'{"ok": true}')
-    digest = hashlib.sha256(approval.read_bytes()).hexdigest()
-    assert mod.verify_rights_approval(str(approval), digest.upper()) == digest
+@pytest.mark.parametrize("approval", [b"", b"not json", b"{}", b'{"approved": false}',
+                                      b'{"approved": true, "assets": []}'])
+def test_cli_rejects_rights_flags_of_removed_integrity_gate(tmp_path, approval):
+    """The removed approval-file flags must not quietly unlock anything."""
+    mod = _cli("train_theama_magi_cli_flags")
+    f = tmp_path / "approval.json"
+    f.write_bytes(approval)
+    with pytest.raises(SystemExit):
+        mod.main(["--out", str(tmp_path / "r"), "--av-cache", "a", "--text-cache", "t",
+                  "--rights-approval", str(f), "--rights-sha256", "0" * 64])
+    assert not (tmp_path / "r").exists()

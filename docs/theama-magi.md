@@ -68,8 +68,8 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
   MoE bias 更新、bf16 autocast）、`sample_euler`（分模態 CFG）。
 - `scripts/train_theama_magi.py`：`--smoke`（印 `THEAMA_MAGI_SMOKE_OK`）、`--synthetic`（真實尺寸的
   記憶體/速度探針）、真資料模式（吃既有 `--av-cache`／`--text-cache`）。
-- `tests/test_theama_magi.py`：30 項；CPU 全套 **779 passed, 1 skipped**。
-- 真資料模式先過訓練授權閘門：沒有 `--rights-approval` 檔與相符的 `--rights-sha256` 就拒絕，檢查在讀 cache 與建模型之前（PR #18 審查意見）。完整的 training-rights v2 驗證器（PR #12 留言中的候選）尚未進 main，整合後應改接它。
+- `tests/test_theama_magi.py`：35 項；CPU 全套 **784 passed, 1 skipped**。
+- **真資料訓練目前封鎖**：`--av-cache`／`--text-cache` 模式一律拒絕，在讀 cache 與建模型之前就退出（PR #18 審查）。曾試過「核可檔＋SHA-256」的完整性閘門，但審查指出它會接受空檔、否決或未綁定素材的核可，所以移除。完整 training-rights verifier（獨立核可、逐素材 hash／用途比對、immutable cache；PR #12 留言中的 v2 候選）進 main 後，再接到 `_real()` 並加上合格授權的正向測試。
 
 ## 已驗證（CPU）
 
@@ -95,7 +95,7 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
 1. **GPU 探針（需 Tony 書面同意 RunPod 費用）**：在 A40 跑
    `scripts/train_theama_magi.py --config configs/theama_magi_s.yaml --synthetic --dtype bf16 --steps 20`，
    記錄 `peak_mem_gib` 與每步秒數，確認 S 在 480p×2 秒（約 9 latent 幀）塞得下單卡。費用預估低於 $1。
-2. **真資料小跑**：先備妥訓練授權核可檔，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
+2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
 3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
 4. **吞吐**：若專家迴圈成為瓶頸，換成 grouped GEMM kernel。
 5. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。
