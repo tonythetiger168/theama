@@ -3,13 +3,17 @@
 
 ``scripts/make_review_sheet.py`` and ``scripts/calibrate_annotations.py``
 wrap ``theama.data.annotation_review``; the happy paths live in
-tests/test_m2_annotation_review.py.  This file pins the boundary behaviour:
+tests/test_m2_annotation_review.py and the module-layer boundaries live in
+tests/test_m2_annotation_review_boundaries.py (landed one hour earlier on
+branch kimi/m2-annotation-review-boundary-tests).  This file pins the
+CLI-layer boundary behaviour; three drafted pins (empty manifest exit 1,
+no-annotation warning exit 0, insufficient-labels no-written-file) were
+dropped because the earlier file already pins them — zero duplicated pins
+across the two files.
 
 make_review_sheet:
-  * empty / blank-lines-only manifest -> exit 1 with "manifest has no valid
+  * blank-lines-only manifest -> exit 1 with "manifest has no valid
     rows" on stderr and no JSON on stdout (blank-skip rule of the loader).
-  * rows without an ``annotation`` key -> stderr warning but still exit 0
-    with a parseable JSON summary.
   * summary JSON shape: exactly {rows, sampled, buckets, page}; bucket keys
     sorted; bucket counts sum to ``sampled``; page ends with review.html.
   * --n larger than the row count is capped at len(rows).
@@ -24,11 +28,8 @@ calibrate_annotations:
   * sidecar row without a ``video`` key -> exit 1 with
     "sidecar line 1: missing 'video' key" on stderr (ValueError caught by
     main, unlike the review-sheet loader above).
-  * fewer labels than --min-per-class -> suggestion stays "insufficient",
-    thresholds == {} -> no "written" key and no file even when
-    --write-thresholds is given; exit 0 because rows were reviewed.
-  * --min-per-class 2 pass-through flips the same dataset to "ok" and the
-    thresholds file is actually written (lo/hi values pinned).
+  * --min-per-class pass-through flips an insufficient dataset to "ok" and
+    the thresholds file is actually written (lo/hi values pinned).
 
 All CPU, in-process, synthetic rows only — no media decode, no network.
 """
@@ -61,7 +62,7 @@ def _run(name: str, argv: list[str], monkeypatch) -> tuple[int, str, str]:
     return rc, out.getvalue(), err.getvalue()
 
 
-def _annotated_row(i: int, music: float, text: float, *, with_annotation: bool = True) -> dict:
+def _annotated_row(i: int, music: float, text: float) -> dict:
     row = {
         "video": f"media/v{i}.mp4", "audio": f"media/a{i}.wav",
         "caption": f"clip {i}", "source": f"pexels:{i}",
@@ -70,11 +71,10 @@ def _annotated_row(i: int, music: float, text: float, *, with_annotation: bool =
         "music_only": False,
         "burned_subtitles": True if text >= 0.4 else (False if text <= 0.1 else None),
     }
-    if with_annotation:
-        row["annotation"] = {
-            "has_bgm": {"source": "heuristic-v1", "score": {"music": music}},
-            "burned_subtitles": {"source": "heuristic-v1", "score": {"text_frames": text}},
-        }
+    row["annotation"] = {
+        "has_bgm": {"source": "heuristic-v1", "score": {"music": music}},
+        "burned_subtitles": {"source": "heuristic-v1", "score": {"text_frames": text}},
+    }
     return row
 
 
@@ -91,17 +91,6 @@ def _key(tmp_path: Path, i: int) -> str:
 # ---- make_review_sheet boundaries ----------------------------------------------
 
 
-def test_empty_manifest_exit_1(tmp_path, monkeypatch):
-    manifest = tmp_path / "empty.jsonl"
-    manifest.write_text("", encoding="utf-8")
-    rc, out, err = _run("make_review_sheet",
-                        ["--manifest", str(manifest), "--out", str(tmp_path / "rv")],
-                        monkeypatch)
-    assert rc == 1
-    assert out == ""
-    assert "manifest has no valid rows" in err
-
-
 def test_blank_lines_only_manifest_exit_1(tmp_path, monkeypatch):
     manifest = tmp_path / "blank.jsonl"
     manifest.write_text("\n\n   \n", encoding="utf-8")
@@ -111,18 +100,6 @@ def test_blank_lines_only_manifest_exit_1(tmp_path, monkeypatch):
     assert rc == 1
     assert out == ""
     assert "manifest has no valid rows" in err
-
-
-def test_rows_without_annotation_warns_but_exit_0(tmp_path, monkeypatch):
-    rows = [_annotated_row(i, 0.9 * (i % 2), 0.0, with_annotation=False) for i in range(3)]
-    manifest = _manifest(tmp_path, rows)
-    rc, out, err = _run("make_review_sheet",
-                        ["--manifest", str(manifest), "--out", str(tmp_path / "rv")],
-                        monkeypatch)
-    assert rc == 0
-    assert "warning: rows carry no 'annotation'" in err
-    summary = json.loads(out)
-    assert summary["rows"] == 3 and summary["sampled"] == 3
 
 
 def test_summary_json_shape_sorted_buckets_page(tmp_path, monkeypatch):
@@ -222,21 +199,6 @@ def test_sidecar_missing_video_key_exit_1(tmp_path, monkeypatch):
                         ["--manifest", str(manifest), "--sidecar", str(sidecar)], monkeypatch)
     assert rc == 1
     assert "sidecar line 1: missing 'video' key" in err
-
-
-def test_insufficient_labels_no_thresholds_no_written_file(tmp_path, monkeypatch):
-    manifest, sidecar = _labeled_fixture(tmp_path)
-    target = tmp_path / "thresholds.json"
-    rc, out, err = _run("calibrate_annotations",
-                        ["--manifest", str(manifest), "--sidecar", str(sidecar),
-                         "--write-thresholds", str(target)], monkeypatch)
-    assert rc == 0  # rows were reviewed, just not enough labels per class
-    report = json.loads(out)
-    assert report["reviewed"] == 4
-    assert report["fields"]["has_bgm"]["suggestion"]["status"] == "insufficient"
-    assert report["thresholds"] == {}
-    assert "written" not in report
-    assert not target.exists()  # nothing written when thresholds is empty
 
 
 def test_min_per_class_pass_through_writes_thresholds(tmp_path, monkeypatch):
