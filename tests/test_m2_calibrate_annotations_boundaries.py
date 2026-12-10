@@ -54,7 +54,7 @@ def _row(i: int, music: float, *, annotation: bool = True,
         row["annotation"] = {
             "has_bgm": {"source": "heuristic-v1",
                         "score": {"music": music} if score_dict else music},
-    }
+        }
     return row
 
 
@@ -345,7 +345,7 @@ def test_cli_write_thresholds_missing_parent_crashes_before_print(monkeypatch, t
               "--write-thresholds", str(tmp_path / "nodir" / "t.json")], monkeypatch)
 
 
-def test_cli_reviewed_zero_still_prints_report_then_exit_1(monkeypatch, tmp_path):
+def test_cli_reviewed_zero_still_prints_report_then_exit_1(monkeypatch, tmp_path, capsys):
     manifest, _ = _cli_set(tmp_path)
     side = tmp_path / "s0.jsonl"
     side.write_text(json.dumps({"video": "/x/y.mp4", "has_bgm": True}) + "\n",
