@@ -338,3 +338,26 @@ def test_cli_rejects_rights_flags_of_removed_integrity_gate(tmp_path, approval):
         mod.main(["--out", str(tmp_path / "r"), "--av-cache", "a", "--text-cache", "t",
                   "--rights-approval", str(f), "--rights-sha256", "0" * 64])
     assert not (tmp_path / "r").exists()
+
+
+def test_grad_checkpoint_matches_plain_backward():
+    torch.manual_seed(0)
+    plain = TheamaMagi(TINY).train()
+    _open_heads(plain)
+    ckpt = TheamaMagi({**TINY, "grad_checkpoint": True}).train()
+    ckpt.load_state_dict(plain.state_dict())
+    b = _batch()
+    t = torch.full((2,), 0.5)
+    grads = []
+    for m in (plain, ckpt):
+        v, a = m(b["video_tokens"], b["audio_latent"], b["video_cond"], b["text_mask"], t, t)
+        (v.square().mean() + a.square().mean()).backward()
+        grads.append(m.blocks[1].ffn.w_gate_up.grad.clone())
+    torch.testing.assert_close(grads[0], grads[1], atol=1e-5, rtol=1e-4)
+
+
+def test_moe_handles_unused_experts_and_single_token():
+    torch.manual_seed(0)
+    moe = MultiHeadMoE(16, heads=2, head_dim=8, experts=16, top_k=1, hidden=8)
+    x = torch.randn(1, 16)
+    torch.testing.assert_close(moe(x), moe.forward_dense_reference(x), atol=1e-5, rtol=1e-4)

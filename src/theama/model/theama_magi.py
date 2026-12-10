@@ -41,6 +41,7 @@ from dataclasses import asdict, dataclass, field
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torch.utils.checkpoint
 
 from theama.model.audio_dit import HeadRMSNorm
 from theama.model.magi_moe import MultiHeadMoE, SwiGLUFFN
@@ -71,6 +72,7 @@ class TheamaMagiConfig:
     text_dim: int = 4096
     time_embed_dim: int = 256
     rope_theta: float = 10000.0
+    grad_checkpoint: bool = False  # recompute each block in backward (saves activations)
     extra: dict = field(default_factory=dict)
 
     @classmethod
@@ -303,7 +305,12 @@ class TheamaMagi(nn.Module):
         attn_mask = None if bool(key_ok.all()) else key_ok[:, None, None, :]
 
         for blk in self.blocks:
-            x = blk(x, mod6, rope, modality, attn_mask)
+            if cfg.grad_checkpoint and self.training and torch.is_grad_enabled():
+                x = torch.utils.checkpoint.checkpoint(
+                    blk, x, mod6, rope, modality, attn_mask, use_reentrant=False
+                )
+            else:
+                x = blk(x, mod6, rope, modality, attn_mask)
 
         shift, scale = (self.out_mod[None, None] + temb[:, :, None]).unbind(dim=2)
         x = self.norm_out(x) * (1 + scale) + shift

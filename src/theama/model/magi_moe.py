@@ -24,9 +24,10 @@ Assumptions where the blog is silent (documented in docs/theama-magi.md):
 - "SwiGLU7" is read as SwiGLU with the gate/up activations clamped to +-7
   (``swiglu_limit``); set it to ``None`` for a plain SwiGLU.
 
-The expert compute is a readable reference path (loop over the non-empty
-(head, expert) groups). It is exact and fine for the small configs this repo
-trains on one GPU; a fused grouped-GEMM kernel is a later optimisation.
+The expert compute pads each (head, expert) group to the largest group and
+runs all experts as one batched matmul (no Python loop over experts). The
+first version looped over groups and measured 32 s/step for the S config on
+an A40 (2026-12-10); a fused grouped-GEMM kernel is a later optimisation.
 """
 
 from __future__ import annotations
@@ -161,18 +162,31 @@ class MultiHeadMoE(nn.Module):
         order = torch.argsort(group, stable=True)
         group, token, head, gate_flat = group[order], token[order], head[order], gate_flat[order]
         xin_all = h[token, head]  # (N*H*k, d), expert-contiguous layout
-        uniq, counts = torch.unique_consecutive(group, return_counts=True)
-        ys = []
-        start = 0
-        for g, c in zip(uniq.tolist(), counts.tolist()):
-            hd, ex = divmod(g, self.experts)
-            xin = xin_all[start:start + c]
-            start += c
-            a, b = (xin @ self.w_gate_up[hd, ex].to(xin.dtype)).chunk(2, dim=-1)
-            ys.append(swiglu(a, b, self.swiglu_limit) @ self.w_down[hd, ex].to(xin.dtype))
-        y = torch.cat(ys, dim=0) * gate_flat[:, None].to(h.dtype)
+        y = self._grouped_expert_ffn(xin_all, group)
+        y = y * gate_flat[:, None].to(h.dtype)
         out = torch.zeros_like(h).index_put((token, head), y, accumulate=True)
         return self.w_out(out.reshape(n, -1)).reshape(*shape[:-1], self.dim)
+
+    def _grouped_expert_ffn(self, xin: torch.Tensor, group: torch.Tensor) -> torch.Tensor:
+        """Run each row of ``xin`` through expert ``group`` (rows sorted by group).
+
+        Vectorised: rows are scattered into a zero-padded ``(G, C, d)`` buffer
+        (``C`` = the largest group's row count) and every expert runs as one
+        batched matmul, so there is no Python loop over (head, expert).
+        Padding rows are zeros and are dropped on the way out.
+        """
+        num_groups = self.heads * self.experts
+        counts = torch.bincount(group, minlength=num_groups)
+        starts = torch.cumsum(counts, 0) - counts
+        slot = torch.arange(group.numel(), device=group.device) - starts[group]
+        cap = int(counts.max())
+        buf = xin.new_zeros(num_groups, cap, self.head_dim)
+        buf[group, slot] = xin
+        w_gu = self.w_gate_up.reshape(num_groups, self.head_dim, 2 * self.hidden)
+        w_dn = self.w_down.reshape(num_groups, self.hidden, self.head_dim)
+        a, b = torch.bmm(buf, w_gu.to(buf.dtype)).chunk(2, dim=-1)
+        out = torch.bmm(swiglu(a, b, self.swiglu_limit), w_dn.to(buf.dtype))
+        return out[group, slot]
 
     def forward_dense_reference(self, x: torch.Tensor) -> torch.Tensor:
         """Run every expert on every token and mask; test oracle only."""

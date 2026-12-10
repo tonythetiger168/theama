@@ -68,7 +68,7 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
   MoE bias 更新、bf16 autocast）、`sample_euler`（分模態 CFG）。
 - `scripts/train_theama_magi.py`：`--smoke`（印 `THEAMA_MAGI_SMOKE_OK`）、`--synthetic`（真實尺寸的
   記憶體/速度探針）、真資料模式（吃既有 `--av-cache`／`--text-cache`）。
-- `tests/test_theama_magi.py`：35 項；CPU 全套 **784 passed, 1 skipped**。
+- `tests/test_theama_magi.py`：37 項；CPU 全套 **786 passed, 1 skipped**。
 - **真資料訓練目前封鎖**：`--av-cache`／`--text-cache` 模式一律拒絕，在讀 cache 與建模型之前就退出（PR #18 審查）。曾試過「核可檔＋SHA-256」的完整性閘門，但審查指出它會接受空檔、否決或未綁定素材的核可，所以移除。完整 training-rights verifier（獨立核可、逐素材 hash／用途比對、immutable cache；PR #12 留言中的 v2 候選）進 main 後，再接到 `_real()` 並加上合格授權的正向測試。
 
 ## 已驗證（CPU）
@@ -79,7 +79,24 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
 - v2a 任務不對影像算 loss、a2v 不對音訊算 loss；同一 batch 可過擬合；checkpoint 可續跑。
 - XS 設定在 CPU 跑完 3 步合成資料（約 80 秒）。
 
-**尚未上 GPU**，沒有任何品質或同步數據。
+## GPU 探針（2026-12-10，A40，約 $0.12）
+
+Tony 同意後在 trinity 透過 RunPod 跑（pod `0pl4lkc66j8jtq`，A40 46GB，CA-MTL-1，已刪除）。程式版本 `8877822`。
+結果在 trinity `C:\Users\chien\aios\theama\results\runpod\magi-s-probe\`。
+
+| 項目 | 值 |
+|---|---|
+| 標記 | `THEAMA_MAGI_SMOKE_OK`、`THEAMA_MAGI_SYNTHETIC_OK`，exit 0，無 OOM |
+| 設定 | S（1.80B／啟用 287M），bf16 autocast，batch 1，9×30×52 latent（3,510 影像 token）＋172 音訊＋64 文字 |
+| 顯存峰值 | **41.64 GiB**（A40 可用約 44.9，只剩約 3 GiB） |
+| 速度 | 20 步 643 秒，**約 32 秒/步**（含暖機） |
+| MoE 負載 | max/mean 1.51，無死專家 |
+
+判讀：記憶體塞得下，但速度太慢。原因是 MoE 用 Python 迴圈逐一跑 8×64=512 個專家，每層每步數百次小 matmul 與 `index_put`。
+**之後的修正（本 PR）**：專家計算改成補零到最大群組後一次 batched matmul；CPU 上同尺寸 MoE 單層（2,000 token，前向＋反向）從 44.7 秒降到 1.46 秒。
+補零緩衝會增加 activation 記憶體，所以 XS／S 設定預設開 `grad_checkpoint`（反向時重算每個 block）。**修正後還沒重跑 GPU**，下一次探針要重新量顯存峰值與秒/步。
+
+品質與同步仍沒有任何數據（只跑過隨機 latent）。
 
 ## 未實作（與原因）
 
@@ -92,10 +109,11 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
 
 ## 下一步（給 Kimi／下個 session）
 
-1. **GPU 探針（需 Tony 書面同意 RunPod 費用）**：在 A40 跑
-   `scripts/train_theama_magi.py --config configs/theama_magi_s.yaml --synthetic --dtype bf16 --steps 20`，
-   記錄 `peak_mem_gib` 與每步秒數，確認 S 在 480p×2 秒（約 9 latent 幀）塞得下單卡。費用預估低於 $1。
+1. **GPU 探針重跑（需 Tony 書面同意 RunPod 費用）**：第一次已跑（見上，41.6 GiB、32 秒/步）。
+   MoE 向量化＋grad checkpoint 後用同一指令
+   `scripts/train_theama_magi.py --config configs/theama_magi_s.yaml --synthetic --dtype bf16 --steps 20 --log-every 1 --frames 9 --height 30 --width 52 --audio-len 172`
+   重量顯存與秒/步；目標是每步幾秒以內。費用預估低於 $0.5。
 2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
 3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
-4. **吞吐**：若專家迴圈成為瓶頸，換成 grouped GEMM kernel。
+4. **吞吐**：若補零 batched matmul 仍是瓶頸（專家負載很不平均時補零浪費大），換成 grouped GEMM kernel；attention 可確認 SDPA 有走 flash kernel。
 5. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。

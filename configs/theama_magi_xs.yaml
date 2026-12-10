@@ -19,6 +19,7 @@ model:
   patch: [1, 2, 2]
   audio_channels: 2048     # DAC 44.1 kHz mid+side (MIT)
   text_dim: 4096           # umT5-XXL from the Wan2.2 repo (Apache-2.0)
+  grad_checkpoint: true    # recompute blocks in backward; padded MoE buffers are large
 training:
   lr: 0.0002
   weight_decay: 0.01
