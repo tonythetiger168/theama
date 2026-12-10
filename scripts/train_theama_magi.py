@@ -14,7 +14,11 @@ docs/gpu-acceptance-runbook.md section 5):
 
     python scripts/train_theama_magi.py --config configs/theama_magi_xs.yaml \
         --av-cache av_cache/ --text-cache text_cache/ --out runs/magi_xs \
+        --rights-approval approvals/run1.json --rights-sha256 <hex> \
         --steps 2000 --batch-size 1 --dtype bf16
+
+Real caches fail closed without a training-rights approval file and its
+SHA-256; the check runs before any cache read or model init.
 
 Synthetic memory/throughput probe at real latent shapes (no caches needed),
 useful to size a pod before paying for data encoding:
@@ -182,26 +186,56 @@ def _synthetic(args) -> int:
     return 0
 
 
+def verify_rights_approval(path: str | None, digest: str | None) -> str:
+    """Fail closed before any real-cache training: an approval file and its SHA-256.
+
+    This is only an integrity gate (the file the operator approved is the file
+    on disk). The rights decision itself lives outside the repo; the full
+    training-rights verifier discussed on PR #12 is not on main yet, and
+    until it lands this script refuses real caches without explicit approval.
+    """
+    import hashlib
+
+    if not path or not digest:
+        raise SystemExit(
+            "refusing real-cache training: pass --rights-approval PATH and "
+            "--rights-sha256 HEX (training-rights approval, checked before any "
+            "model or cache is loaded); use --smoke/--synthetic for CPU checks"
+        )
+    p = Path(path)
+    if not p.is_file():
+        raise SystemExit(f"rights approval file not found: {p}")
+    actual = hashlib.sha256(p.read_bytes()).hexdigest()
+    if actual != digest.strip().lower():
+        raise SystemExit(f"rights approval digest mismatch: expected {digest}, got {actual}")
+    return actual
+
+
 def _real(args) -> int:
+    if not (args.av_cache and args.text_cache):
+        raise SystemExit("--av-cache and --text-cache are required (or use --smoke/--synthetic)")
+    # Rights gate runs before any cache read, model init or GPU allocation.
+    approval = verify_rights_approval(args.rights_approval, args.rights_sha256)
+
     from theama.data.joint_latent_loader import (
         build_joint_latent_dataloader,
         load_joint_latent_records,
         manifest_texts,
     )
 
-    if not (args.av_cache and args.text_cache):
-        raise SystemExit("--av-cache and --text-cache are required (or use --smoke/--synthetic)")
-    _, trainer = _build(args)
     join_kwargs = {}
     if args.manifest:
         join_kwargs["texts"] = manifest_texts(args.manifest)
     records = load_joint_latent_records(args.av_cache, args.text_cache, **join_kwargs)
     print(f"joint cache: {len(records)} samples (dropped: {records.dropped})", flush=True)
+    _, trainer = _build(args)
     loader = build_joint_latent_dataloader(
         records, batch_size=args.batch_size, num_workers=args.num_workers
     )
     summary = train_loop(trainer, loader, out_dir=Path(args.out), steps=args.steps,
                          log_every=args.log_every, save_every=args.save_every, resume=args.resume)
+    summary["rights_approval_sha256"] = approval
+    (Path(args.out) / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     return 0
 
@@ -217,6 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--av-cache")
     ap.add_argument("--text-cache")
     ap.add_argument("--manifest", default=None)
+    ap.add_argument("--rights-approval", default=None,
+                    help="real caches only: training-rights approval file (required)")
+    ap.add_argument("--rights-sha256", default=None,
+                    help="expected SHA-256 of --rights-approval (required)")
     ap.add_argument("--steps", type=int, default=1000)
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--num-workers", type=int, default=0)
