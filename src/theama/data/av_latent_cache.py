@@ -351,6 +351,8 @@ def run_av_encoding(
                 "audio": str(sample["audio"]),
                 "model": plan.model,
             }
+            if sample.get("weight") is not None:
+                base["weight"] = sample["weight"]
             try:
                 if encode_fn is None:  # pragma: no cover - defensive
                     raise RuntimeError("no encoder available for pending samples")

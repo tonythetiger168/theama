@@ -194,6 +194,16 @@ def load_joint_latent_records(
         if any(not av_row.get(k) for k in keys) or not text_row.get("text_latent"):
             _drop("missing_keys")
             continue
+        weight = av_row.get("weight")
+        if weight is not None:
+            # Stamped by theama.data.manifest_filter --down-weight; joined here
+            # and applied per-row to the losses by the joint trainer.
+            if (isinstance(weight, bool)
+                    or not isinstance(weight, (int, float))
+                    or not 0.0 < float(weight) <= 1.0):
+                _drop("bad_weight")
+                continue
+            weight = float(weight)
         audio_row = None
         if audio_rows is not None:
             audio_row = audio_rows.get(index)
@@ -222,6 +232,8 @@ def load_joint_latent_records(
             "audio_latent": av_row["audio_latent"],
             "text_latent": text_row["text_latent"],
         }
+        if weight is not None:
+            record["weight"] = weight
         seq_len = text_row.get("seq_len")
         if isinstance(seq_len, int) and not isinstance(seq_len, bool):
             record["seq_len"] = seq_len
@@ -327,6 +339,8 @@ class JointLatentDataset(Dataset):
             # Rows predating seq_len recording treat the full length as real.
             "seq_len": int(record.get("seq_len", text.shape[0])),
         }
+        if "weight" in record:
+            item["weight"] = float(record["weight"])
         if "audio_text_latent" in record:
             audio_text = _load_finite(
                 record["audio_text_latent"], index=index, kind="audio_text"
@@ -400,6 +414,12 @@ def collate_joint_latent(
         "caption": [s["caption"] for s in samples],
         "source": [s["source"] for s in samples],
     }
+    weights = [s.get("weight", 1.0) for s in samples]
+    if any(w != 1.0 for w in weights):
+        # Down-weighted rows (manifest_filter --down-weight): present only when
+        # at least one row is stamped, so unweighted batches keep the exact
+        # pre-weighting batch contract.
+        batch["weight"] = torch.tensor(weights, dtype=torch.float32)
     has_audio_text = ["audio_text_latent" in s for s in samples]
     if any(has_audio_text):
         if not all(has_audio_text):

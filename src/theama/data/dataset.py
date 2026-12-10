@@ -58,6 +58,7 @@ class AVSample:
     burned_subtitles: bool | None = None
     has_bgm: bool | None = None
     music_only: bool | None = None
+    weight: float | None = None  # optional down-weight from manifest_filter (0, 1]
 
     @property
     def audio_text(self) -> str:
@@ -168,6 +169,14 @@ def parse_manifest_row(
             raise ValueError(f"key {name!r} must be a JSON boolean or null")
         flags[name] = value
 
+    weight = obj.get("weight")
+    if weight is not None:
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+            raise ValueError("key 'weight' must be a number in (0, 1] or null")
+        weight = float(weight)
+        if not 0.0 < weight <= 1.0:
+            raise ValueError(f"key 'weight' must be in (0, 1], got {weight}")
+
     def _resolve(p: str) -> Path:
         path = Path(p)
         return path if path.is_absolute() else (base_dir / path)
@@ -178,6 +187,7 @@ def parse_manifest_row(
         caption=values["caption"],
         source=values["source"],
         audio_caption=audio_caption,
+        weight=weight,
         **flags,
     )
 

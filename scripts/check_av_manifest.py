@@ -55,6 +55,11 @@ def main() -> int:
                          "of rows flagged has_bgm: false")
     ap.add_argument("--write-filtered", metavar="PATH", default=None,
                     help="write the kept rows to a new manifest")
+    ap.add_argument("--down-weight", metavar="W", type=float, default=None,
+                    help="instead of dropping, keep flagged rows with this "
+                         "weight in (0, 1] stamped into the row (requires at "
+                         "least one --drop-* flag; the joint trainer applies "
+                         "it per-row to the losses)")
     args = ap.parse_args()
 
     try:
@@ -70,12 +75,16 @@ def main() -> int:
         drop_music_only=args.drop_music_only,
         drop_unknown=args.drop_unknown,
         annotate_no_bgm=args.annotate_no_bgm,
+        down_weight=args.down_weight,
     )
     filtering = args.write_filtered is not None or options != FilterOptions()
     if filtering:
-        summary["filter"] = filter_manifest(
-            args.manifest, args.write_filtered, options
-        ).as_dict()
+        try:
+            filter_report = filter_manifest(args.manifest, args.write_filtered, options)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        summary["filter"] = filter_report.as_dict()
         if args.write_filtered:
             summary["filter"]["written"] = args.write_filtered
     print(json.dumps(summary, indent=2))

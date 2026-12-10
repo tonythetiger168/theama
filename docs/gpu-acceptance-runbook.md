@@ -214,6 +214,8 @@ python scripts/annotate_av_manifest.py --manifest data/av/manifest.jsonl \
 python scripts/check_av_manifest.py --manifest data/av/manifest.annotated.jsonl \
     --drop-burned-subtitles --drop-bgm --annotate-no-bgm \
     --write-filtered data/av/manifest.filtered.jsonl
+# P0-3b（替代丟棄）：--down-weight W 保留被旗標的列並蓋 weight=(0,1] 章，
+# joint trainer 對 loss 做逐列加權平均；列上已有 weight 的會保留（前次手標）
 # P0-1：audio_caption（缺值退回 caption）另建一份 text cache
 python scripts/encode_texts.py --field audio --manifest data/av/manifest.filtered.jsonl \
     --out data/av/audio_texts --encoder Wan-AI/Wan2.2-T2V-A14B-Diffusers

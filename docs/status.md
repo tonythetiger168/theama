@@ -69,13 +69,13 @@ different flow-match timesteps (t_audio_mean column). Fixed afterwards in PR #9
 **Re-run 2026-12-01** (pod `8rijjs9xezuzcn`, A40, ~$0.05, deleted; commit
 `689f5ad` with the RNG fix; results on trinity `...\results\runpod\m2-ab-pr9-689f5ad\`):
 timesteps now identical across variants (t_audio_mean 0.151), and all three
-variants report the **same** bf16 metrics (loss 4.531 / audio 2.609 / video
-1.922 / grad norm 0.895; peak 9.54 GiB). Not a plumbing bug: a CPU check of
-the same `wan_blocks` path shows the flags do change float32 outputs (~0.5%),
-but with 3 video tokens and near-uniform attention at random init the change
-is below bf16 resolution. Conclusion: this smoke is a contract/stability gate
-only; it cannot rank `time_rope`/`qk_norm`. Compare them on real AV data
-(bridge-warmup loss curves and A/V-sync), not with more random-data smokes.
+variants report the **same** bf16 metrics (loss 4.531 / audio 2.609 / video 1.922
+/ grad norm 0.895; peak 9.54 GiB). Not a plumbing bug: a CPU check of the same
+`wan_blocks` path shows the flags do change float32 outputs (~0.5%), but with
+3 video tokens and near-uniform attention at random init the change is below
+bf16 resolution. Conclusion: this smoke is a contract/stability gate only; it
+cannot rank `time_rope`/`qk_norm`. Compare them on real AV data (bridge-warmup
+loss curves and A/V-sync), not with more random-data smokes.
 
 ## RunPod run 2026-11-26/27 (A40): full 50-prompt M1 generation
 
@@ -341,7 +341,16 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    adjust thresholds, and keep the sidecar as the review record. An open-
    weight audio captioner could replace the template later, but only after
    a license check (weights *and* its training data terms); none is wired in.
-   Down-weighting (instead of dropping) flagged rows is still not implemented.
+   **2026-12-07 (later): down-weighting landed** —
+   `check_av_manifest.py --down-weight W` (requires a `--drop-*` flag) keeps
+   flagged rows and stamps `weight` in (0, 1] instead of dropping; the weight
+   flows through `load_manifest` (schema-validated) → the AV cache manifest
+   rows → the joint latent loader → `train_step`, which applies it as a
+   per-row weighted mean of the audio/video losses (batches without the
+   stamp keep the exact pre-weighting path). Pre-existing stamps on
+   unflagged rows survive a re-filter; corrupt stamps (outside (0,1]) are
+   dropped by the loader with a `bad_weight` reason and fail the joint
+   gate. CPU tests: `tests/test_m2_down_weight.py`.
    **2026-12-07 (later): calibration tooling landed** —
    `scripts/make_review_sheet.py` picks a stratified sample (round-robin over
    the heuristic has_bgm × burned_subtitles buckets) and writes an offline
