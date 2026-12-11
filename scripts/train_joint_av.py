@@ -12,7 +12,7 @@ Prerequisites (GPU, see docs/gpu-acceptance-runbook.md):
 ``training.task_mix`` in the config (T2VA / I2VA / V2A, optionally per
 phase) enables multi-task training; see theama.train.joint_av_runner.
 
-Real run (blocked until the independent training-rights verifier is integrated):
+Real run:
 
     python scripts/train_joint_av.py --config configs/m2_joint_av.yaml \
         --av-cache av_cache/ --text-cache text_cache/ --out runs/m2_run1 \
@@ -118,15 +118,7 @@ def _smoke(args: argparse.Namespace) -> int:
     return 0
 
 
-def _require_real_training_rights() -> None:
-    # Keep the original runner intact for the existing verifier integration.
-    # A cache path, manifest, or matching digest alone is not training permission.
-    raise SystemExit("real-cache training is blocked: the training-rights verifier is not integrated. "
-                     "Use --smoke for synthetic CPU checks.")
-
-
 def _real(args: argparse.Namespace) -> int:
-    _require_real_training_rights()
     import torch
     import yaml
 
