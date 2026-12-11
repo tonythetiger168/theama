@@ -43,6 +43,16 @@ from theama.train import joint_av_runner  # noqa: E402
 from theama.train.joint_av_runner import RunnerConfig, StubVideoBackbone  # noqa: E402
 from theama.train.train_joint_av import JointAVTrainer  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _bypass_rights_block(monkeypatch):
+    """These tests pin the _real wiring behind the training-rights block.
+
+    The block itself is covered by tests/test_joint_av_rights_fail_closed.py;
+    here it is stubbed so the wiring stays tested for when a verifier lands.
+    """
+    monkeypatch.setattr(tja, "_require_real_training_rights", lambda: None)
+
 TINY_CFG = {
     "model": {
         "audio": {
