@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Theama-MAGI S: in-house single-stream A/V MoE DiT (MAGI-2 design, scaled down).
+# ~1.80B total / ~0.29B active params per token. Fits one A40 48GB for training
+# (fp32 master + Muon momentum ~ 22 GB before activations). See docs/theama-magi.md.
+model:
+  dim: 1024
+  layers: 20
+  heads: 16
+  dense_boundary: 2        # 2 dense layers at each end, 16 MoE layers in the middle
+  ffn_hidden: 4096
+  moe_heads: 8             # MAGI-2: 12
+  moe_head_dim: 128        # MAGI-2: 256
+  moe_experts: 64          # MAGI-2: 256
+  moe_top_k: 4             # MAGI-2: 6
+  moe_hidden: 512          # MAGI-2: 1280
+  moe_bias_update_rate: 0.001
+  swiglu_limit: 7.0
+  video_channels: 48       # Wan2.2 TI2V-5B VAE (Apache-2.0); MAGI-2 uses the same VAE
+  patch: [1, 2, 2]
+  audio_channels: 2048     # DAC 44.1 kHz mid+side (MIT)
+  text_dim: 4096           # umT5-XXL from the Wan2.2 repo (Apache-2.0)
+  grad_checkpoint: true    # recompute blocks in backward; padded MoE buffers are large
+training:
+  lr: 0.0002
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  mu: 0.0
+  sigma: 1.0
+  cfg_dropout: 0.1
+  video_loss_weight: 1.0
+  audio_loss_weight: 1.0
+  task_mix: {t2va: 0.6, i2va: 0.2, v2a: 0.1, a2v: 0.1}

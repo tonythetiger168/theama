@@ -1,0 +1,130 @@
+# Theama-MAGI：依 MAGI-2 設計自研的單流 A/V MoE 模型（2026-12-10）
+
+請求：Tony 2026-12-10「依magi-2論文自研模型」。
+
+定位：**並行研究線**。Wan 2.2 + Audio DiT 仍是產品骨幹（2026-11-28 決策，PR #8）；
+Theama-MAGI 是從零訓練的自研模型，先在小規模驗證架構與訓練管線，之後用數據決定是否擴大或取代。
+若 Tony 改選「全面改用自研骨幹」，本文件的「規模與成本」一節是重排路線圖的起點。
+
+## 資料來源
+
+MAGI-2 **沒有正式論文**。可用的公開資料只有：
+
+1. Sand.ai 技術部落格〈MAGI-2 Preview: Scaling Video Generation Models Efficiently〉
+   （<https://sand.ai/blog/magi-2-preview>，2026-08）：架構、訓練系統、資料管線。
+2. MAGI-2 Preview 推論碼（`SandAI-org/MAGI-2-preview`，Apache-2.0）：座標與 QK-norm 的讀碼結果已記在
+   [`magi-2-av-alignment.md`](magi-2-av-alignment.md)。
+3. 前作 MAGI-1 論文（arXiv 2505.13211）：chunk 式自回歸擴散，本輪**未**採用（見「未實作」）。
+
+全部為 clean-room 重寫，沒有複製 MAGI-2 程式碼，也沒有下載 MAGI-2 權重。
+
+## 對照表：MAGI-2 部落格 vs. Theama-MAGI
+
+| 項目 | MAGI-2（部落格） | Theama-MAGI（本 PR） |
+|---|---|---|
+| 主幹 | 單流 Transformer，文字/影像/音訊一條序列，只用 self-attention | 同（`model/theama_magi.py`） |
+| 層數 | 40 層，頭尾 4 層 dense、中間 36 層 MoE | `dense_boundary` 每端 N 層 dense，其餘 MoE |
+| MoE | `W_in` 切成 12 個 routing head × 256 維；每 head 256 專家選 Top-6；專家 FFN 256→1280→256 SwiGLU7；`W_out` 合併 | `model/magi_moe.py` `MultiHeadMoE`，同結構，尺寸可設定 |
+| 負載平衡 | 無輔助 loss，每 head 獨立的 expert bias | 同；bias 只影響選擇、不影響 gate 值；每步 sign 更新 |
+| Routing 精度 | FP32 | 同 |
+| 優化器 | MagiMuon：矩陣用 Muon（逐矩陣正交化，router 依 head 分組，專家權重依 head×expert 展平）；adapter、mHC、attention sink、gate 用 Adam | `train/muon.py` `MuonAdamW`：同樣的分流規則，批次 Newton-Schulz |
+| 位置 | 每 token 帶座標；影像 t=j、音訊頭尾對齊、文字在負時間 | 同（3 軸 RoPE，接受小數與負數座標） |
+| QK-norm | 每模態一組 | 同（`ModalityRMSNorm`） |
+| 擴散時間 | 每 token 各自的 t | 同；乾淨條件 token 的 t=0，一個模型同時學 T2VA/I2VA/V2A/A2V |
+| CFG | video 5.0、audio 7.0 分開 | `sample_euler` 預設 5.0/7.0 分開 |
+| VAE | Wan2.2 TI2V-5B VAE | 同（Apache-2.0，沿用既有 latent cache） |
+| 音訊 latent | Stable Audio Open VAE | **DAC 44.1k**（MIT；Stable Audio 授權未核，不用） |
+| 文字編碼器 | Qwen3.5-27B | **umT5**（Wan2.2 repo 內，Apache-2.0；沿用既有 text cache） |
+| 資料 | 「少過濾、多標註」：保留字幕、多鏡頭、複雜聲音，精細多模態標註 | 已有 P0 down-weighting（PR #16）與 CPU 標註器，方向一致 |
+
+### 部落格沒寫、我們自己決定的部分
+
+- router 分數的非線性用 sigmoid，選中的 gate 每 head 重新正規化到總和 1（DeepSeek-V3 慣例）。
+- 「SwiGLU7」解讀為 activation clamp 在 ±7 的 SwiGLU（`swiglu_limit: 7.0`，可設 `null` 關閉）。
+- 時間條件用 adaLN：全域 time MLP 產生每 token 的 6 組 shift/scale/gate，每層再加一組可學偏移（Wan 作法）。
+- attention 用標準 SDPA 加文字 padding mask；head dim 須為 8 的倍數（t:h:w = 1/2:1/4:1/4）。
+- Muon 更新量乘 `0.2·sqrt(max(a,b))`，讓它的 RMS 對齊 AdamW，兩者共用一個學習率。
+
+## 規模與成本
+
+`param_report()` 實算（meta device，不佔記憶體）：
+
+| 設定 | 總參數 | 每 token 啟用 | 用途 |
+|---|---|---|---|
+| MAGI-2 參考尺寸（測試用） | 111.5B | 5.3B | 驗證結構：部落格公布 114B／6B；差距可能來自部落格沒公開的 attention 與 adapter 細節 |
+| `configs/theama_magi_s.yaml` | 1.80B | 0.29B | 單張 A40 48GB 訓練（fp32 權重＋梯度＋動量約 22GB，未含 activation） |
+| `configs/theama_magi_xs.yaml` | 0.24B | 0.05B | RTX 4090 除錯，先打通資料路徑 |
+
+實話：從零訓練的 1.8B 模型，畫質不會接近 Wan 2.2 或 MAGI-2。它的價值是（1）驗證單流 A/V
+架構在我們的資料上能不能學到同步，（2）累積自研訓練管線，（3）之後擴大時有數據可依。
+要達到可用畫質，粗估需要百萬級授權乾淨片段與數千 GPU 小時；這是 Tony 要拍板的預算問題。
+
+## 程式位置
+
+- `src/theama/model/magi_moe.py`：`MultiHeadMoE`（含 dense oracle 供測試）、`SwiGLUFFN`。
+- `src/theama/model/theama_magi.py`：`TheamaMagi`、`TheamaMagiConfig`、`build_coords`、`rope_3axis`。
+- `src/theama/train/muon.py`：`MuonAdamW`、`newton_schulz`、`split_param_groups`。
+- `src/theama/train/train_theama_magi.py`：`TheamaMagiTrainer`（多任務、CFG dropout、遮罩 loss、
+  MoE bias 更新、bf16 autocast）、`sample_euler`（分模態 CFG）。
+- `scripts/train_theama_magi.py`：`--smoke`（印 `THEAMA_MAGI_SMOKE_OK`）、`--synthetic`（真實尺寸的
+  記憶體/速度探針）、真資料模式（吃既有 `--av-cache`／`--text-cache`）。
+- `tests/test_theama_magi.py`：37 項；CPU 全套 **786 passed, 1 skipped**。
+- **真資料訓練目前封鎖**：`--av-cache`／`--text-cache` 模式一律拒絕，在讀 cache 與建模型之前就退出（PR #18 審查）。曾試過「核可檔＋SHA-256」的完整性閘門，但審查指出它會接受空檔、否決或未綁定素材的核可，所以移除。完整 training-rights verifier（獨立核可、逐素材 hash／用途比對、immutable cache；PR #12 留言中的 v2 候選）進 main 後，再接到 `_real()` 並加上合格授權的正向測試。
+
+## 已驗證（CPU）
+
+- MoE 稀疏路徑與 dense oracle 數值一致；梯度到得了 router 與專家。
+- aux-free bias 往平衡方向移動；訓練時會記錄負載。
+- 文字 padding 不影響輸出；**打亂影像幀順序會改變音訊輸出**（舊 bridge 在 PR #9 之前做不到）。
+- v2a 任務不對影像算 loss、a2v 不對音訊算 loss；同一 batch 可過擬合；checkpoint 可續跑。
+- XS 設定在 CPU 跑完 3 步合成資料（約 80 秒）。
+
+## GPU 探針（2026-12-10，A40，約 $0.12）
+
+Tony 同意後在 trinity 透過 RunPod 跑（pod `0pl4lkc66j8jtq`，A40 46GB，CA-MTL-1，已刪除）。程式版本 `8877822`。
+結果在 trinity `C:\Users\chien\aios\theama\results\runpod\magi-s-probe\`。
+
+| 項目 | 值 |
+|---|---|
+| 標記 | `THEAMA_MAGI_SMOKE_OK`、`THEAMA_MAGI_SYNTHETIC_OK`，exit 0，無 OOM |
+| 設定 | S（1.80B／啟用 287M），bf16 autocast，batch 1，9×30×52 latent（3,510 影像 token）＋172 音訊＋64 文字 |
+| 顯存峰值 | **41.64 GiB**（A40 可用約 44.9，只剩約 3 GiB） |
+| 速度 | 20 步 643 秒，**約 32 秒/步**（含暖機） |
+| MoE 負載 | max/mean 1.51，無死專家 |
+
+判讀：記憶體塞得下，但速度太慢。原因是 MoE 用 Python 迴圈逐一跑 8×64=512 個專家，每層每步數百次小 matmul 與 `index_put`。
+**之後的修正（本 PR）**：專家計算改成補零到最大群組後一次 batched matmul；CPU 上同尺寸 MoE 單層（2,000 token，前向＋反向）從 44.7 秒降到 1.46 秒。
+補零緩衝會增加 activation 記憶體，所以 XS／S 設定預設開 `grad_checkpoint`（反向時重算每個 block）。
+
+### 第二次探針（2026-12-10 21:33 UTC，A40，約 $0.03）
+
+pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed。結果在 trinity `...\results\runpod\magi-s-probe2\`。
+
+| 項目 | 第一次（迴圈 MoE） | 第二次（向量化＋grad checkpoint） |
+|---|---|---|
+| 顯存峰值 | 41.64 GiB | **22.60 GiB** |
+| 每步 | 約 32.1 秒 | **2.20 秒**（穩定，2–20 步；第一步含暖機約 21 秒） |
+| 第 20 步 loss／grad norm | 1.888／0.246 | 1.888／0.246（一致） |
+| MoE max/mean | 1.51 | 1.51，無死專家 |
+
+對照組（關 `grad_checkpoint`）第 2 步 OOM（已佔 43.61 GiB，出錯在 MoE 補零 buffer），所以這個尺寸在 A40 上必須開 checkpointing。
+換算：約 3.7k token/步、2.2 秒，單卡一天約 39k 步（batch 1）。
+
+品質與同步仍沒有任何數據（只跑過隨機 latent）。
+
+## 未實作（與原因）
+
+- **mHC、attention sink、gating 參數**：部落格只在優化器段落提到名稱，沒有定義，等官方說明再補。
+- **Hierarchical Head Parallel、fused grouped-GEMM kernel**：多節點用；單卡規模用逐專家迴圈的參考路徑就夠，之後若吞吐不足再換 kernel。
+- **MAGI-1 式 chunk 自回歸**（block-causal、逐 chunk 遞增噪聲）：MAGI-2 部落格沒提；我們的 30 秒延伸走 M3 SVI。
+  per-token 時間已經支援，之後要加只需要 block-causal mask 與 chunk 噪聲排程。
+- **1080p refiner、蒸餾 turbo VAE decoder**：屬於推論端，先不做。
+- **Stable Audio VAE、Qwen3.5 文字編碼器**：授權未核，改用 DAC 與 umT5。
+
+## 下一步（給 Kimi／下個 session）
+
+1. ~~GPU 探針~~：2026-12-10 完成兩次，S 在單張 A40 為 22.6 GiB、2.2 秒/步（見上）。
+2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
+3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
+4. **吞吐**：若補零 batched matmul 仍是瓶頸（專家負載很不平均時補零浪費大），換成 grouped GEMM kernel；attention 可確認 SDPA 有走 flash kernel。
+5. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。

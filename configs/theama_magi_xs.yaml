@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Theama-MAGI XS: debug size for RTX 4090 24GB and fast iteration.
+# ~0.24B total / ~0.05B active params per token.
+# Use it to shake out the data path before spending on S.
+model:
+  dim: 512
+  layers: 12
+  heads: 8
+  dense_boundary: 2        # 8 MoE layers in the middle
+  ffn_hidden: 2048
+  moe_heads: 4             # MAGI-2: 12
+  moe_head_dim: 128        # MAGI-2: 256
+  moe_experts: 32          # MAGI-2: 256
+  moe_top_k: 2             # MAGI-2: 6
+  moe_hidden: 512          # MAGI-2: 1280
+  moe_bias_update_rate: 0.001
+  swiglu_limit: 7.0
+  video_channels: 48       # Wan2.2 TI2V-5B VAE (Apache-2.0); MAGI-2 uses the same VAE
+  patch: [1, 2, 2]
+  audio_channels: 2048     # DAC 44.1 kHz mid+side (MIT)
+  text_dim: 4096           # umT5-XXL from the Wan2.2 repo (Apache-2.0)
+  grad_checkpoint: true    # recompute blocks in backward; padded MoE buffers are large
+training:
+  lr: 0.0002
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  mu: 0.0
+  sigma: 1.0
+  cfg_dropout: 0.1
+  video_loss_weight: 1.0
+  audio_loss_weight: 1.0
+  task_mix: {t2va: 0.6, i2va: 0.2, v2a: 0.1, a2v: 0.1}
