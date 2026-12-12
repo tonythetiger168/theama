@@ -228,8 +228,14 @@ def score_predictions(rows, predictions, split="heldout"):
     if not selected:
         raise ValueError("empty/unknown split")
     allowed_ids = {row["case_id"] for row in rows}
+    if len(allowed_ids) != len(rows):
+        raise ValueError("duplicate fixture IDs")
+    if any(row["expected"] not in ("pass", "fail") for row in rows):
+        raise ValueError("invalid fixture label")
     if set(predictions) - allowed_ids:
         raise ValueError("unknown prediction IDs")
+    if any(value not in ("pass", "fail", "unknown") for value in predictions.values()):
+        raise ValueError("invalid prediction")
     per_family = {}
     for row in selected:
         counts = per_family.setdefault(row["family"], Counter())

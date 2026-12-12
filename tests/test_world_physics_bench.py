@@ -104,6 +104,21 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             b.score_predictions(rows, {rows[2]["case_id"]:"invalid"})
 
+    def test_score_rejects_invalid_fixture_labels_and_duplicate_ids(self):
+        rows = b.cases(100)
+        with self.assertRaisesRegex(ValueError, "duplicate fixture IDs"):
+            b.score_predictions(rows + [rows[2]], {})
+        invalid = copy.deepcopy(rows)
+        invalid[2]["expected"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "invalid fixture label"):
+            b.score_predictions(invalid, {})
+
+    def test_score_validates_predictions_outside_selected_split(self):
+        rows = b.cases(100)
+        calibration = next(r for r in rows if r["split"] == "calibration")
+        with self.assertRaisesRegex(ValueError, "invalid prediction"):
+            b.score_predictions(rows, {calibration["case_id"]: "bogus"}, "heldout")
+
     def test_road_environment_and_all_rules(self):
         self.assertEqual({r["rule_id"] for r in b.cases(100)}, b.RULES)
         obs = b.observation("road", 0, True)
