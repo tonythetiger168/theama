@@ -247,6 +247,26 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
   datacenter that has 4090s.
 - Never commit or print API keys.
 
+## Repo agent (2026-12-07)
+
+`scripts/theama_agent.py` (`src/theama/agent/`, usage in `docs/agent.md`) is a
+Claude API agent for this repo, chosen by Tony as a developer assistant (not a
+user-facing video generator). It reads docs/code, runs pytest and the
+allowlisted `scripts/*.py`: read-only checks/profilers run directly,
+file-writing and GPU scripts ask first, `scripts/*.sh` (RunPod, weight
+downloads) and license-excluded model names are refused. Every new
+`scripts/*.py` must get a tier in `theama.agent.tools.SCRIPT_TIERS`
+(`tests/test_agent.py` enforces it). 32 CPU tests with a fake client; not yet
+exercised against the live API (needs `ant auth login` on trinity).
+Possible next steps: a `run_inference` tool once Theama Film inference is
+user-ready, and running it from Kimi / scheduled jobs with `--ask`.
+
+**Note for the suite count**: on `main` at `0e544b6`,
+`src/theama/data/annotate.py`, `annotation_review.py` and
+`manifest_filter.py` are missing (the `.gitignore` rule `data/` also matches
+`src/theama/data/`), so 5 test modules fail to import. PR #15 restores them;
+with those files the suite is **771 passed, 1 skipped**.
+
 ## Next steps (in order)
 
 1. **External M2 smoke acceptance: done** (2026-11-25 A40 run). Reuse volume

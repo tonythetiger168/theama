@@ -112,6 +112,19 @@ DAC writes a JSON report plus input/reconstructed WAVs. The Wan command checks
 one frozen-TI2V-5B A/V optimizer step, bridge updates and peak CUDA memory using
 random latent/text conditioning; it is a contract smoke, not a quality gate.
 
+## Repo agent
+
+`scripts/theama_agent.py` is a Claude-powered assistant for this repository: it
+reads the handoff docs, searches the code, runs the CPU suite and the
+allowlisted `scripts/*.py` checks, and reports back. File-writing and GPU
+scripts ask for approval first; RunPod / weight-download shell scripts and the
+license red lines are refused. Details (in Traditional Chinese): `docs/agent.md`.
+
+```bash
+pip install -e .[agent] && ant auth login     # or set ANTHROPIC_API_KEY
+python scripts/theama_agent.py --ask "What is blocking M2 right now?"
+```
+
 ## Roadmap
 
 Film line:
@@ -146,6 +159,7 @@ likenesses and voices — only use imagery and audio you have rights to.
 
 ## Docs
 
+- [`docs/agent.md`](docs/agent.md) — Theama repo agent: usage and tool permissions
 - [`docs/landscape-2026-11.md`](docs/landscape-2026-11.md) — global landscape & gap analysis
 - [`docs/quality-path-wan3-h3.md`](docs/quality-path-wan3-h3.md) — quality bar & path to Wan 3.0 / H3 class
 - [`docs/architecture.md`](docs/architecture.md) — hybrid backbone & three-line architecture
