@@ -299,7 +299,7 @@ def _build_caches(tmp_path: Path) -> tuple[Path, Path]:
     return av_dir, text_dir
 
 
-def test_runner_consumes_production_dataloader(tmp_path):
+def test_runner_consumes_production_dataloader(tmp_path, monkeypatch):
     av_dir, text_dir = _build_caches(tmp_path)
     records = load_joint_latent_records(av_dir, text_dir)
     assert len(records) == 4
@@ -307,11 +307,35 @@ def test_runner_consumes_production_dataloader(tmp_path):
         records, batch_size=2, shuffle=False, cond_pooler=None
     )
     trainer = _trainer()
-    summary = JointAVRunner(
-        trainer, loader, _run_cfg(tmp_path / "run", max_steps=3)
-    ).train()
+    cfg = _run_cfg(tmp_path / "run", max_steps=3)
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        JointAVRunner(trainer, loader, cfg)
+    assert not (tmp_path / "run").exists()
+    # Only these locally generated random tensors exercise the cache wiring.
+    # The production runner must never accept this test-only override.
+    from theama.train import joint_av_runner
+    monkeypatch.setattr(joint_av_runner, "_require_runner_training_rights", lambda *args: None)
+    summary = JointAVRunner(trainer, loader, cfg).train()
     assert summary["steps_completed"] == 3
     assert all(torch.isfinite(torch.tensor(v)) for v in summary["final_metrics"].values())
+
+
+def test_runner_direct_real_backbone_requires_rights(tmp_path):
+    from types import SimpleNamespace
+
+    trainer = SimpleNamespace(video=object())
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        JointAVRunner(trainer, [], _run_cfg(tmp_path / "blocked"))
+    assert not (tmp_path / "blocked").exists()
+
+
+def test_runner_rechecks_rights_before_training(tmp_path):
+    runner = JointAVRunner(_trainer(), _batches(), _run_cfg(tmp_path / "run"))
+    runner._batches = torch.utils.data.DataLoader(torch.arange(2))
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        runner.train()
+    assert not (tmp_path / "run" / "metrics.jsonl").exists()
+    assert not list((tmp_path / "run").glob("*.pt"))
 
 
 # ---- CLI ----------------------------------------------------------------------

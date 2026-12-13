@@ -307,6 +307,13 @@ class RunnerConfig:
     task_seed: int = 0
 
 
+def _require_runner_training_rights(trainer, batches):
+    # The supported direct runner can only execute the synthetic stub path
+    # until a trusted verifier binds training rights to the actual cache bytes.
+    if type(trainer.video) is not StubVideoBackbone or isinstance(batches, torch.utils.data.DataLoader):
+        raise JointAVRunnerError("Joint A/V training is blocked: the training-rights verifier is not integrated.")
+
+
 class JointAVRunner:
     """Step loop over joined-latent batches with phase schedule + checkpoints.
 
@@ -324,6 +331,7 @@ class JointAVRunner:
         batches: Iterable[dict],
         config: RunnerConfig,
     ):
+        _require_runner_training_rights(trainer, batches)
         pooler = getattr(trainer.audio, "cond_pooler", None)
         if pooler is None:
             raise JointAVRunnerError(
@@ -394,6 +402,7 @@ class JointAVRunner:
 
     def train(self) -> dict:
         """Run ``max_steps`` optimizer steps (plus resumed steps) and summarize."""
+        _require_runner_training_rights(self.trainer, self._batches)
         cfg = self.config
         start_step = 0
         if cfg.resume:
