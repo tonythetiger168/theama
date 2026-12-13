@@ -65,6 +65,7 @@ class DPOWanTrainer:
     """
 
     def __init__(self, cfg: dict):
+        raise RuntimeError("DPO training is blocked: the training-rights verifier is not integrated.")
         import torch
         from diffusers import WanPipeline
         from peft import LoraConfig, get_peft_model
@@ -161,6 +162,7 @@ class DPOWanTrainer:
         where *_latent are paths to .pt files from scripts/encode_pairs.py.
         Returns a metrics dict (also written to out_dir/dpo_metrics.json).
         """
+        raise RuntimeError("DPO training is blocked: the training-rights verifier is not integrated.")
         import json
 
         import torch
