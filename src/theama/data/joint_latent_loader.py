@@ -275,7 +275,8 @@ class JointLatentDataset(Dataset):
     finiteness on every load.
     """
 
-    def __init__(self, records: JointLatentJoin | list[dict], *, validate: bool = True):
+    def __init__(self, records: JointLatentJoin | list[dict], *, validate: bool = True,
+                 rights_context=None):
         if isinstance(records, JointLatentJoin):
             self.join = records
             records = records.records
@@ -287,7 +288,11 @@ class JointLatentDataset(Dataset):
                 "and encode_texts first, and check the model filters"
             )
         self.records = list(records)
-        if validate:
+        self.rights_context = rights_context
+        if validate and rights_context is not None:
+            for idx in range(len(self.records)):
+                self[idx]
+        elif validate:
             bad: list[str] = []
             for record in self.records:
                 index = record["index"]
@@ -312,11 +317,15 @@ class JointLatentDataset(Dataset):
         return len(self.records)
 
     def __getitem__(self, idx: int) -> dict[str, object]:
-        record = self.records[idx]
+        record = dict(self.records[idx])
         index = record["index"]
-        video = _load_finite(record["video_latent"], index=index, kind="video")
-        audio = _load_finite(record["audio_latent"], index=index, kind="audio")
-        text = _load_finite(record["text_latent"], index=index, kind="text")
+        if self.rights_context is not None:
+            verified, evidence, digest = self.rights_context.load(record)
+            video, audio, text = (verified[k] for k in ("video_latent", "audio_latent", "text_latent"))
+        else:
+            video = _load_finite(record["video_latent"], index=index, kind="video")
+            audio = _load_finite(record["audio_latent"], index=index, kind="audio")
+            text = _load_finite(record["text_latent"], index=index, kind="text")
         if video.ndim != 5 or video.shape[0] != 1:
             raise JointLatentCacheError(
                 f"sample {index}: video latent must be (1,C,F,H,W), got {tuple(video.shape)}"
@@ -342,9 +351,8 @@ class JointLatentDataset(Dataset):
         if "weight" in record:
             item["weight"] = float(record["weight"])
         if "audio_text_latent" in record:
-            audio_text = _load_finite(
-                record["audio_text_latent"], index=index, kind="audio_text"
-            )
+            audio_text = (verified["audio_text_latent"] if self.rights_context is not None
+                          else _load_finite(record["audio_text_latent"], index=index, kind="audio_text"))
             if audio_text.ndim != 2:
                 raise JointLatentCacheError(
                     f"sample {index}: audio text latent must be (L,D), "
@@ -352,6 +360,9 @@ class JointLatentDataset(Dataset):
                 )
             item["audio_text_latent"] = audio_text
             item["audio_seq_len"] = int(record.get("audio_seq_len", audio_text.shape[0]))
+        if self.rights_context is not None:
+            item["training_evidence_id"] = evidence
+            item["training_manifest_sha256"] = digest
         return item
 
 
@@ -414,6 +425,12 @@ def collate_joint_latent(
         "caption": [s["caption"] for s in samples],
         "source": [s["source"] for s in samples],
     }
+    has_rights = ["training_evidence_id" in s or "training_manifest_sha256" in s for s in samples]
+    if any(has_rights):
+        if not all("training_evidence_id" in s and "training_manifest_sha256" in s for s in samples):
+            raise ValueError("batch mixes verified and unverified training inputs")
+        batch["training_evidence_id"] = [s["training_evidence_id"] for s in samples]
+        batch["training_manifest_sha256"] = [s["training_manifest_sha256"] for s in samples]
     weights = [s.get("weight", 1.0) for s in samples]
     if any(w != 1.0 for w in weights):
         # Down-weighted rows (manifest_filter --down-weight): present only when
