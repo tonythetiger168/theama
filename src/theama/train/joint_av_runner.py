@@ -62,7 +62,7 @@ __all__ = [
     "JointAVRunner",
 ]
 
-CHECKPOINT_FORMAT = 1
+CHECKPOINT_FORMAT = 2
 
 
 class JointAVRunnerError(RuntimeError):
@@ -215,6 +215,13 @@ class StubVideoBackbone(nn.Module):
 # ---- checkpoints -------------------------------------------------------------
 
 
+def _stub_checkpoint_provenance(trainer: JointAVTrainer) -> dict:
+    """The blocked real-data path must not emit or consume checkpoints."""
+    if type(trainer.video) is not StubVideoBackbone:
+        raise JointAVRunnerError("real checkpoint blocked: training-rights provenance not integrated")
+    return {"schema": "training-rights-checkpoint-v1", "status": "stub-unverified"}
+
+
 def save_checkpoint(
     trainer: JointAVTrainer,
     out_dir: str | Path,
@@ -223,6 +230,7 @@ def save_checkpoint(
     tag: str | None = None,
 ) -> Path:
     """Persist trainer state for exact resume; also refreshes ``ckpt_latest.pt``."""
+    provenance = _stub_checkpoint_provenance(trainer)
     if trainer.optimizer is None:
         raise JointAVRunnerError("cannot checkpoint before the optimizer exists")
     out = Path(out_dir)
@@ -230,6 +238,7 @@ def save_checkpoint(
     name = f"ckpt_{tag}_step_{step:06d}.pt" if tag else f"ckpt_step_{step:06d}.pt"
     payload = {
         "format": CHECKPOINT_FORMAT,
+        "rights_provenance": provenance,
         "step": int(step),
         "phase": trainer.phase,
         "trainer_config": dict(trainer.config),
@@ -261,11 +270,12 @@ def load_checkpoint(trainer: JointAVTrainer, path: str | Path) -> int:
     so its ``lora_a``/``lora_b`` keys exist for the strict load, and a
     full-phase checkpoint merges any fresh LoRA back out before loading.
     """
+    expected_provenance = _stub_checkpoint_provenance(trainer)
     payload = torch.load(Path(path), map_location="cpu", weights_only=True)
-    if payload.get("format") != CHECKPOINT_FORMAT:
-        raise JointAVRunnerError(
-            f"unsupported checkpoint format in {path}: {payload.get('format')}"
-        )
+    if type(payload) is not dict or payload.get("format") != CHECKPOINT_FORMAT:
+        raise JointAVRunnerError(f"unsupported checkpoint format in {path}; explicit provenance required")
+    if payload.get("rights_provenance") != expected_provenance:
+        raise JointAVRunnerError("checkpoint training-rights provenance missing or incompatible")
     trainer.set_phase(payload["phase"])
     trainer.audio.load_state_dict(payload["audio_state"])
     trainer.optimizer.load_state_dict(payload["optimizer_state"])

@@ -354,3 +354,64 @@ def test_train_joint_av_script_compiles_and_smoke_passes(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "TRAIN_JOINT_AV_SMOKE_OK" in proc.stdout
     assert (tmp_path / "smoke" / "ckpt_latest.pt").is_file()
+
+
+def test_checkpoint_marks_stub_as_unverified(tmp_path):
+    trainer = _trainer()
+    trainer.set_phase("full")
+    path = save_checkpoint(trainer, tmp_path, 7)
+    raw = torch.load(path, map_location="cpu", weights_only=True)
+    assert raw["rights_provenance"] == {
+        "schema": "training-rights-checkpoint-v1", "status": "stub-unverified",
+    }
+    latest = torch.load(tmp_path / "ckpt_latest.pt", map_location="cpu", weights_only=True)
+    assert latest["rights_provenance"] == raw["rights_provenance"]
+    fresh = _trainer()
+    assert load_checkpoint(fresh, path) == 7 and fresh.phase == "full"
+
+
+@pytest.mark.parametrize("change", [
+    {}, {"status": "authorized"},
+    {"schema": "other", "status": "stub-unverified"}, None,
+])
+def test_checkpoint_rejects_incompatible_provenance_before_mutation(tmp_path, change):
+    path = save_checkpoint(_trainer(), tmp_path, 1)
+    raw = torch.load(path, map_location="cpu", weights_only=True)
+    raw["rights_provenance"] = change
+    raw["phase"] = "full"
+    torch.save(raw, path)
+    fresh = _trainer()
+    rng = torch.get_rng_state().clone()
+    weights = {k: v.clone() for k, v in fresh.audio.state_dict().items()}
+    with pytest.raises(JointAVRunnerError, match="provenance"):
+        load_checkpoint(fresh, path)
+    assert fresh.phase == "bridge" and torch.equal(rng, torch.get_rng_state())
+    assert all(torch.equal(v, fresh.audio.state_dict()[k]) for k, v in weights.items())
+
+
+def test_legacy_checkpoint_without_provenance_rejected(tmp_path):
+    trainer = _trainer()
+    path = save_checkpoint(trainer, tmp_path, 1)
+    raw = torch.load(path, map_location="cpu", weights_only=True)
+    raw.pop("rights_provenance")
+    raw["format"] = 1
+    torch.save(raw, path)
+    with pytest.raises(JointAVRunnerError, match="explicit provenance"):
+        load_checkpoint(trainer, path)
+
+
+@pytest.mark.parametrize("method", ["save", "load"])
+def test_real_checkpoint_blocked_before_io(tmp_path, monkeypatch, method):
+    from types import SimpleNamespace
+
+    trainer = SimpleNamespace(video=object())
+    def fail(*args, **kwargs):
+        pytest.fail("must not reach torch checkpoint IO")
+    monkeypatch.setattr(torch, "load", fail)
+    monkeypatch.setattr(torch, "save", fail)
+    with pytest.raises(JointAVRunnerError, match="real checkpoint blocked"):
+        if method == "save":
+            save_checkpoint(trainer, tmp_path / "blocked", 0)
+        else:
+            load_checkpoint(trainer, tmp_path / "missing")
+    assert not (tmp_path / "blocked").exists()
