@@ -89,3 +89,87 @@ def test_granted_but_invalid_tensor_rejected(latents):
     record, _, _, ctx = sample(latents=latents)
     with pytest.raises(TrainingRightsError):
         ctx.load(record)
+
+
+def test_verified_conditioning_snapshot_survives_reader_mutation():
+    record, originals, latents, ctx = sample()
+    expected = sha(dpo_pair_manifest(record, ctx.model, ctx.encoder, originals, latents))
+    seen = []
+    def read_original(index, role):
+        seen.append(index)
+        record.update(index=99, prompt_id="mutated", prompt="unreviewed prompt")
+        return originals[role]
+    pair = replace(ctx, read_original=read_original).load_verified(record)
+    assert seen == [0, 0]
+    assert (pair.index, pair.prompt_id, pair.prompt) == (0, "synthetic-id", "synthetic prompt")
+    assert pair.manifest_sha256 == expected
+    assert pair.registry_sha256 == ctx.trusted_registry_sha256
+    assert (pair.win_evidence_id, pair.lose_evidence_id) == ("test-win", "test-lose")
+    assert record["prompt"] == "unreviewed prompt"
+
+
+def test_trainer_consumes_verified_pair_without_path_reload(monkeypatch):
+    from theama.train.dpo import DPOWanTrainer
+
+    record, _, latents, ctx = sample()
+    trainer = DPOWanTrainer.__new__(DPOWanTrainer)
+    trainer.cfg = {"base_model": ctx.model}
+    seen = []
+    def read_cache(index, role):
+        record["prompt"] = "unreviewed prompt"
+        return latents[role]
+    original_load = torch.load
+    def checked_load(payload, *args, **kwargs):
+        assert isinstance(payload, io.BytesIO), "trainer reopened a path"
+        assert kwargs["weights_only"] is True and kwargs["map_location"] == "cpu"
+        seen.append("decode")
+        return original_load(payload, *args, **kwargs)
+    monkeypatch.setattr(torch, "load", checked_load)
+    def encode(prompts):
+        assert prompts == ["synthetic prompt"]
+        seen.append("encode")
+        return torch.zeros(1, 2, 3)
+    trainer.encode_prompt = encode
+    # The actual DPO loss path runs with deterministic synthetic CPU predictors.
+    trainer.ref = lambda **kw: (torch.zeros_like(kw["hidden_states"]),)
+    trainer.policy = lambda **kw: (kw["hidden_states"] * 0.25,)
+    actual, proof = trainer._authorized_pair_loss(
+        record, replace(ctx, read_cache=read_cache), 0.5,
+        torch.Generator().manual_seed(7), device="cpu"
+    )
+    expected = trainer._pair_loss(torch.ones(1, 2, 3, 4, 5),
+                                  torch.full((1, 2, 3, 4, 5), 2.0),
+                                  torch.zeros(1, 2, 3), 0.5,
+                                  torch.Generator().manual_seed(7))
+    torch.testing.assert_close(actual, expected)
+    assert seen == ["decode", "decode", "encode"]
+    assert proof.prompt == "synthetic prompt"
+
+
+@pytest.mark.parametrize("kind", ["missing", "wrong_model", "missing_grant", "changed_prompt"])
+def test_trainer_denies_before_model_work(kind, monkeypatch):
+    from theama.train.dpo import DPOWanTrainer
+
+    record, _, _, ctx = sample(roles=("win",) if kind == "missing_grant" else ("win", "lose"))
+    trainer = DPOWanTrainer.__new__(DPOWanTrainer)
+    trainer.cfg = {"base_model": "other" if kind == "wrong_model" else ctx.model}
+    if kind == "missing":
+        ctx = None
+    if kind == "changed_prompt":
+        record["prompt"] = "unreviewed prompt"
+    trainer.encode_prompt = lambda *a: pytest.fail("unverified encoder call")
+    trainer._pair_loss = lambda *a: pytest.fail("unverified loss call")
+    monkeypatch.setattr(torch, "load", lambda *a, **k: pytest.fail("unverified decode"))
+    with pytest.raises(TrainingRightsError):
+        trainer._authorized_pair_loss(record, ctx, 0.5, None, device="cpu")
+
+
+def test_verified_context_does_not_unlock_real_trainer(tmp_path):
+    from theama.train.dpo import DPOWanTrainer
+
+    record, _, _, ctx = sample()
+    out = tmp_path / "blocked"
+    trainer = DPOWanTrainer.__new__(DPOWanTrainer)
+    with pytest.raises(RuntimeError, match="training is blocked"):
+        trainer.train([record], str(out), rights_context=ctx)
+    assert not out.exists()

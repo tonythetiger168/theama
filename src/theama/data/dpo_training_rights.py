@@ -41,6 +41,23 @@ def dpo_pair_manifest(record, model, encoder, originals, latents):
 
 
 @dataclass(frozen=True)
+class VerifiedDpoPair:
+    """Conditioning and CPU tensors from one verified canonical manifest."""
+
+    index: int
+    prompt_id: str
+    prompt: str
+    model: str
+    encoder: str
+    win: object
+    lose: object
+    manifest_sha256: str
+    registry_sha256: str
+    win_evidence_id: str
+    lose_evidence_id: str
+
+
+@dataclass(frozen=True)
 class DpoRightsContext:
     registry_bytes: bytes
     trusted_registry_sha256: str
@@ -50,10 +67,20 @@ class DpoRightsContext:
     read_cache: object
 
     def load(self, record):
-        """Authorize both ordered roles before decoding the captured CPU tensors."""
+        """Compatibility API for callers that only need tensors and evidence."""
+        pair = self.load_verified(record)
+        return ({"win": pair.win, "lose": pair.lose},
+                {"win": pair.win_evidence_id, "lose": pair.lose_evidence_id},
+                pair.manifest_sha256)
+
+    def load_verified(self, record):
+        """Bind conditioning before invoking readers and decode only granted bytes."""
         import torch
 
-        if type(record) is not dict or type(record.get("index")) is not int or record["index"] < 0:
+        if type(record) is not dict:
+            raise TrainingRightsError("invalid pair record")
+        record = record.copy()
+        if type(record.get("index")) is not int or record["index"] < 0:
             raise TrainingRightsError("invalid pair index")
         index = record["index"]
         originals = {r: self.read_original(index, r) for r in _ROLES}
@@ -75,4 +102,10 @@ class DpoRightsContext:
             tensors[role] = t
         if tensors["win"].shape != tensors["lose"].shape or tensors["win"].dtype != tensors["lose"].dtype:
             raise TrainingRightsError("incompatible preference tensors")
-        return tensors, evidence, hashlib.sha256(manifest).hexdigest()
+        return VerifiedDpoPair(
+            index=index, prompt_id=record["prompt_id"], prompt=record["prompt"],
+            model=self.model, encoder=self.encoder, win=tensors["win"],
+            lose=tensors["lose"], manifest_sha256=hashlib.sha256(manifest).hexdigest(),
+            registry_sha256=self.trusted_registry_sha256,
+            win_evidence_id=evidence["win"], lose_evidence_id=evidence["lose"],
+        )
