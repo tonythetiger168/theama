@@ -67,6 +67,8 @@ from theama.data.latent_cache import (
     read_cache_meta,
 )
 from theama.data.text_cache import MANIFEST_NAME as TEXT_MANIFEST_NAME
+from theama.data.joint_training_rights import JointRightsContext
+from theama.data.training_rights import TrainingRightsError
 
 __all__ = [
     "JointLatentCacheError",
@@ -288,6 +290,8 @@ class JointLatentDataset(Dataset):
                 "and encode_texts first, and check the model filters"
             )
         self.records = list(records)
+        if rights_context is not None and type(rights_context) is not JointRightsContext:
+            raise TrainingRightsError("trusted JointRightsContext required")
         self.rights_context = rights_context
         if validate and rights_context is not None:
             for idx in range(len(self.records)):
@@ -319,8 +323,11 @@ class JointLatentDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, object]:
         record = dict(self.records[idx])
         index = record["index"]
-        if self.rights_context is not None:
-            verified, evidence, digest = self.rights_context.load(record)
+        context = self.rights_context
+        if context is not None and type(context) is not JointRightsContext:
+            raise TrainingRightsError("trusted JointRightsContext required")
+        if context is not None:
+            verified, evidence, digest = context.load(record)
             video, audio, text = (verified[k] for k in ("video_latent", "audio_latent", "text_latent"))
         else:
             video = _load_finite(record["video_latent"], index=index, kind="video")
@@ -351,7 +358,7 @@ class JointLatentDataset(Dataset):
         if "weight" in record:
             item["weight"] = float(record["weight"])
         if "audio_text_latent" in record:
-            audio_text = (verified["audio_text_latent"] if self.rights_context is not None
+            audio_text = (verified["audio_text_latent"] if context is not None
                           else _load_finite(record["audio_text_latent"], index=index, kind="audio_text"))
             if audio_text.ndim != 2:
                 raise JointLatentCacheError(
@@ -360,7 +367,7 @@ class JointLatentDataset(Dataset):
                 )
             item["audio_text_latent"] = audio_text
             item["audio_seq_len"] = int(record.get("audio_seq_len", audio_text.shape[0]))
-        if self.rights_context is not None:
+        if context is not None:
             item["training_evidence_id"] = evidence
             item["training_manifest_sha256"] = digest
         return item
