@@ -67,3 +67,28 @@ def test_unverified(sample):
     assert 'training_evidence_id' not in item
     assert 'training_manifest_sha256' not in item
     assert item['audio_text_latent'].shape==(3,3)
+
+
+@pytest.mark.parametrize('validate', [True, False])
+@pytest.mark.parametrize('replacement', ['none', 'different'])
+def test_bound_context_cannot_change(sample, validate, replacement, monkeypatch):
+    record, ctx = sample
+    ds = JointLatentDataset([record], rights_context=ctx, validate=validate)
+    assert ds[0]['training_evidence_id'] == 'test-only'
+    ds.rights_context = None if replacement == 'none' else replace(ctx)
+    monkeypatch.setattr('theama.data.joint_latent_loader._load_finite',
+                        lambda *a, **k: pytest.fail('unverified cache read'))
+    monkeypatch.setattr(JointRightsContext, 'load',
+                        lambda *a, **k: pytest.fail('replacement context used'))
+    with pytest.raises(TrainingRightsError, match='context changed after construction'):
+        ds[0]
+
+
+@pytest.mark.parametrize('validate', [True, False])
+def test_unverified_mode_cannot_change(sample, validate):
+    record, ctx = sample
+    ds = JointLatentDataset([record], validate=validate)
+    assert 'training_evidence_id' not in ds[0]
+    ds.rights_context = ctx
+    with pytest.raises(TrainingRightsError, match='context changed after construction'):
+        ds[0]

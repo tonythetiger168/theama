@@ -292,6 +292,8 @@ class JointLatentDataset(Dataset):
         self.records = list(records)
         if rights_context is not None and type(rights_context) is not JointRightsContext:
             raise TrainingRightsError("trusted JointRightsContext required")
+        # The verified/unverified mode and host context cannot change mid-dataset.
+        self._bound_rights_context = rights_context
         self.rights_context = rights_context
         if validate and rights_context is not None:
             for idx in range(len(self.records)):
@@ -324,6 +326,8 @@ class JointLatentDataset(Dataset):
         record = dict(self.records[idx])
         index = record["index"]
         context = self.rights_context
+        if context is not self._bound_rights_context:
+            raise TrainingRightsError("trusted JointRightsContext required: context changed after construction")
         if context is not None and type(context) is not JointRightsContext:
             raise TrainingRightsError("trusted JointRightsContext required")
         if context is not None:
