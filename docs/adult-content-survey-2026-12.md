@@ -146,6 +146,52 @@
 
 ---
 
+## 6. 個案：SulphurAI/Sulphur-2-base（2026-12-16 查核）
+
+> 只看公開頁面、Hugging Face API 中繼資料、`README.md` 與 `LICENSE.txt` 文字；**未下載權重，也沒有生成任何內容**。
+
+| 項目 | 查到的內容 |
+|---|---|
+| 是什麼 | 自稱「uncensored（無審查）」的影片生成模型，支援 T2V 與 I2V，以 ComfyUI workflow 與 Diffusers 格式發布 |
+| 基礎模型 | **Lightricks/LTX-2.3**（HF 中繼資料 `base_model`；README：“based on LTX 2.3”）。附帶的 distill LoRA 檔名寫著 `ltx-2.3-22b`，可見影片主幹是 LTX-2.3 22B 系列 |
+| 「9B / qwen35」 | HF 頁面顯示的 9B 與 `qwen35` 架構，來自附帶的 **prompt enhancer**：一個 Qwen3.5 架構（`Qwen3_5ForConditionalGeneration`）的多模態模型 GGUF。另有一個 `prompt_enhancer_uncensored` 版本。這不是影片模型本身的參數量 |
+| 檔案 | `sulphur_dev_bf16` / `sulphur_dev_fp8mixed` / `sulphur_distil_bf16` 全模型、rank-768 LoRA、實驗 LoRA、distill LoRA、prompt enhancer、4 個 workflow |
+| 時間與熱度 | 2026-05-03 建立，2026-08-05 最後更新；未設 gated；近一個月約 7.5 萬次下載、約 2.2k likes；HF 上已有大量第三方重新上傳的鏡像 |
+| 授權 | repo 內附 **LTX-2 Community License Agreement（2026-01-05）**；模型卡本身沒有寫授權名稱。LTX-2 授權明定：微調權重屬於「Derivatives of LTX-2」，受同一授權約束 |
+| 訓練資料 | **完全未揭露**：沒有資料集、來源、授權、篩選方式或年齡/同意查核的說明。README 只說之後會補設定說明與「如何在其上訓練」 |
+| 安全機制 | 模型卡沒有 AUP、過濾器、年齡或同意聲明；主打「uncensored」。社群連結指向 Civitai 的成人站與一個 I2V 合併模型 |
+
+### 6.1 授權面的問題
+
+LTX-2 Community License 對 Sulphur 這類衍生模型有以下約束：
+
+1. **營收門檻**：年營收 ≥ 1,000 萬美元的實體必須另購商用授權，違約要付雙倍費用作為違約金。
+2. **Attachment A 使用限制必須跟著散布**：散布衍生模型時，必須把使用限制寫成可執行條款並告知下游。Sulphur 模型卡沒有做到這一點，只在 repo 裡放了授權文字。
+3. **禁止的用途**（節錄）：剝削或傷害未成年人（第 2 條）、未經同意冒充他人，條文明文舉例 deepfake（第 7 條）、未揭露機器生成（第 5 條）、**規避授權方設下的安全功能或內容過濾**（第 19 條）。以「去審查」為賣點的衍生模型和第 19 條有明顯衝突，可能構成違約，最終要看 Lightricks 如何解釋與執行。
+4. **授權可終止**：違反 Attachment A 時，授權方可以立即終止授權；終止後使用者必須刪除所有副本，並通知下游。
+
+### 6.2 風險評估
+
+| 風險 | 評估 |
+|---|---|
+| 版權 | 訓練資料完全未揭露，無法判斷是否用了受版權保護或付費成人內容；下游使用者承擔未知的侵權風險 |
+| 真人同意 | 支援 I2V，任何人都能用真人照片當起始畫面；模型卡沒有任何肖像或同意防護。這正是 TAKE IT DOWN Act、英國第 99 條與台灣 §319-4 針對的用途 |
+| 疑似未成年 | 沒有資料過濾說明，也沒有生成端防護。「uncensored」加上「uncensored prompt enhancer」，等於把 prompt 端的拒絕機制也拿掉了。無法排除會生成看起來像未成年人的內容 |
+| 散布 | 大量鏡像讓下架幾乎不可能，問題一旦被發現也無法收回 |
+
+### 6.3 對 Theama 的結論
+
+- **不能用，也沒有評估價值。** LTX-2.x 的權重、程式碼與生成輸出本來就在專案紅線內（見 `CLAUDE.md` 與 `docs/license-risks.md`），Sulphur 是 LTX-2.3 的衍生模型，同樣適用。
+- 不得下載它的權重、LoRA 或 prompt enhancer，不得把它的輸出當訓練資料、評測參考或 distillation 來源，也不要在 repo 中放它的 workflow。
+- 它可以當作**反面教材**：未揭露資料、主打去審查、支援真人圖片 I2V、無 AUP，正是第 3、5 節列出的高風險組合。Theama 的兩道過濾與 model card AUP，就是為了避免走到這個位置。
+
+來源：
+- [Hugging Face — SulphurAI/Sulphur-2-base](https://huggingface.co/SulphurAI/Sulphur-2-base)（模型卡、`LICENSE.txt`、HF API 中繼資料，2026-12-16 讀取）
+- [Sulphur-2-base README.md](https://huggingface.co/SulphurAI/Sulphur-2-base/blob/main/README.md)
+- [HackerNoon — The Sulphur-2-base model by SulphurAI (2026-05-06)](https://hackernoon.com/the-sulphur-2-base-model-by-sulphurai-heres-what-you-need-to-know?source=rss)
+
+---
+
 ## 來源
 
 **模型與社群**
