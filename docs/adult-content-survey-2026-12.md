@@ -139,7 +139,7 @@
 
 ### 5.3 建議後續工作（給 Kimi 或後續執行緒）
 
-- [ ] P0：在資料管線規格中加入「NSFW + 未成年」過濾步驟（與授權驗證器同一個 gate），並列入真實資料訓練的前置條件。
+- [x] P0：資料管線兩道過濾已實作（`src/theama/data/safety.py`、`scripts/annotate_safety.py`、`check_av_manifest.py --require-safety-flags`）。`nsfw` 或 `minor_present` 為 true 的資料列在載入時就被拒絕；真實資料訓練前必須兩個旗標都篩成 false。還缺一個乾淨授權（Apache/MIT）的影像分類器 plug-in，目前只有字幕關鍵字篩選與人工標註。
 - [ ] P1：model card AUP 範本（`docs/` 或 `MODEL_CARD.md`）。
 - [ ] P1：推論輸出 C2PA metadata 的可行性評估。
 - [ ] P2：若做 demo，加上濫用通報與 48 小時下架流程。

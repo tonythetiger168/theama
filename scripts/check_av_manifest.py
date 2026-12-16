@@ -15,6 +15,17 @@ Quality-flag filtering (opt-in, docs/seedance-lessons.md P0-3)::
         --drop-burned-subtitles --drop-bgm --annotate-no-bgm \
         --write-filtered data/av_manifest.filtered.jsonl
 
+Safety gate (docs/adult-content-survey-2026-12.md; run before real-data
+training)::
+
+    python scripts/check_av_manifest.py --manifest data/av_manifest.jsonl \
+        --require-safety-flags --write-filtered data/av_manifest.safe.jsonl
+
+Rows flagged ``nsfw``/``minor_present`` true are always rejected (exit 1).
+With ``--require-safety-flags`` every row must also be screened ``false`` on
+both flags: unscreened rows fail the check, or are dropped from the
+``--write-filtered`` output (which then contains only cleared rows).
+
 Without ``--write-filtered`` the drop options are a dry run (counts only).
 Feed the filtered manifest to *every* encode script so indices stay aligned.
 """
@@ -60,6 +71,11 @@ def main() -> int:
                          "weight in (0, 1] stamped into the row (requires at "
                          "least one --drop-* flag; the joint trainer applies "
                          "it per-row to the losses)")
+    ap.add_argument("--require-safety-flags", action="store_true",
+                    help="fail-closed safety gate: every row must be screened "
+                         "nsfw: false and minor_present: false; unscreened "
+                         "rows fail the check, or are dropped from "
+                         "--write-filtered output")
     args = ap.parse_args()
 
     try:
@@ -76,6 +92,7 @@ def main() -> int:
         drop_unknown=args.drop_unknown,
         annotate_no_bgm=args.annotate_no_bgm,
         down_weight=args.down_weight,
+        require_safety=args.require_safety_flags,
     )
     filtering = args.write_filtered is not None or options != FilterOptions()
     if filtering:
@@ -92,11 +109,24 @@ def main() -> int:
         for err in report.errors:
             print(json.dumps(err.as_dict()), file=sys.stderr)
 
+    unscreened = 0
+    if args.require_safety_flags:
+        unscreened = sum(1 for s in report.samples if not s.safety_cleared)
     if report.errors:
         forbidden = sum(1 for e in report.errors if e.kind == "forbidden_source")
+        unsafe = sum(1 for e in report.errors if e.kind == "safety_red_line")
         print(
             f"manifest rejected {len(report.errors)} row(s)"
-            + (f" incl. {forbidden} license-red-line source(s)" if forbidden else ""),
+            + (f" incl. {forbidden} license-red-line source(s)" if forbidden else "")
+            + (f" incl. {unsafe} safety-red-line row(s)" if unsafe else ""),
+            file=sys.stderr,
+        )
+        return 1
+    if unscreened and args.write_filtered is None:
+        print(
+            f"safety gate: {unscreened} row(s) not screened nsfw/minor_present "
+            "false; annotate them (scripts/annotate_safety.py) or write a "
+            "filtered manifest with --write-filtered",
             file=sys.stderr,
         )
         return 1
