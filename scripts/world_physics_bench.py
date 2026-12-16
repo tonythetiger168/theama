@@ -133,7 +133,7 @@ def oracle(family, obs, approvals=None):
                 if heading not in (-1, 1) or obs["gear"] not in ("D", "R"):
                     return "unknown"
                 world = (delta-cam)*heading
-                if abs(world) < 0.05:
+                if not finite(world) or abs(world) < 0.05:
                     return "unknown"
                 ok = world > 0 if obs["gear"] == "D" else world < 0
             else:
@@ -142,12 +142,18 @@ def oracle(family, obs, approvals=None):
             mass, g, lift = nums("mass", "gravity", "lift")
             if min(mass, g) <= 0 or lift < 0 or obs["mode"] != "hover":
                 return "unknown"
-            ok = abs(lift-mass*g) <= mass*g*0.05
+            weight = mass*g
+            if not finite(weight):
+                return "unknown"
+            ok = abs(lift-weight) <= weight*0.05
         elif family == "collision":
             a, b, ra, rb = nums("center_a", "center_b", "radius_a", "radius_b")
             if min(ra, rb) <= 0:
                 return "unknown"
-            ok = abs(a-b) >= ra+rb
+            separation, contact = abs(a-b), ra+rb
+            if not finite(separation) or not finite(contact):
+                return "unknown"
+            ok = separation >= contact
         elif family == "identity":
             ids = obs["actor_ids"]
             if not strings(ids):
@@ -175,8 +181,8 @@ def oracle(family, obs, approvals=None):
             ok = (approvals or {}).get(obs["approval_id"]) == scope
         elif family == "long-shot":
             ticks, ids, duration = obs["timestamps_ms"], obs["actor_ids"], obs["duration_ms"]
-            if (type(ticks) is not list or not ticks or not all(type(t) is int and 0 <= t <= 2**53-1 for t in ticks)
-                    or type(duration) is not int or not 0 <= duration <= 2**53-1
+            if (type(ticks) is not list or len(ticks) < 2 or not all(type(t) is int and 0 <= t <= 2**53-1 for t in ticks)
+                    or type(duration) is not int or not 0 < duration <= 2**53-1
                     or not strings(ids) or len(ids) != len(ticks)):
                 return "unknown"
             ok = ticks[0] == 0 and ticks[-1] == duration and all(b-a == 1000 for a,b in zip(ticks,ticks[1:])) and len(set(ids)) == 1
