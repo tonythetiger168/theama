@@ -7,6 +7,12 @@ drops flagged rows before encoding so hard-coded subtitles / background music
 never reach training, and optionally appends the no-BGM marker to the audio
 caption of rows flagged ``has_bgm: false``. All options are opt-in; with
 default options every valid row is kept and only relocated paths are written.
+
+Safety (docs/adult-content-survey-2026-12.md): rows flagged ``nsfw`` or
+``minor_present`` true never get here (the loader rejects them as a red
+line). ``--require-safety-flags`` additionally drops every row that was not
+screened ``false`` on both flags (``safety_unscreened``). Safety drops are
+never converted into a down-weight: they are excised, not softened.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from theama.data.dataset import load_manifest
+from theama.data.dataset import SAFETY_FLAGS, load_manifest
 
 NO_BGM_MARKER = "No background music."
 
@@ -37,6 +43,9 @@ class FilterOptions:
     # soften instead of excise them. Requires at least one --drop-* flag to
     # define which rows are flagged; converts every drop into keep+weight.
     down_weight: float | None = None
+    # Fail-closed safety gate: drop rows not screened False on every
+    # SAFETY_FLAGS entry. Never down-weighted.
+    require_safety: bool = False
 
 
 @dataclass
@@ -114,6 +123,11 @@ def filter_manifest(
 
     kept_rows: list[dict] = []
     for sample in report_src.samples:
+        if options.require_safety and not sample.safety_cleared:
+            report.dropped["safety_unscreened"] = (
+                report.dropped.get("safety_unscreened", 0) + 1
+            )
+            continue
         drop_reason = None
         for name in FLAG_ORDER:
             if drop_flags[name] and getattr(sample, name) is True:
@@ -139,6 +153,9 @@ def filter_manifest(
         if sample.audio_caption:
             row["audio_caption"] = sample.audio_caption
         for name in FLAG_ORDER:
+            if getattr(sample, name) is not None:
+                row[name] = getattr(sample, name)
+        for name in SAFETY_FLAGS:
             if getattr(sample, name) is not None:
                 row[name] = getattr(sample, name)
         if sample.weight is not None:

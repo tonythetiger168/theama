@@ -21,6 +21,19 @@ Optional keys (docs/seedance-lessons.md P0; absent = previous behaviour):
     (``null`` = unknown) used by ``scripts/check_av_manifest.py`` to filter
     rows with hard-coded subtitles or background music before encoding.
 
+Safety flags (docs/adult-content-survey-2026-12.md; SFW-by-default red line):
+
+  * ``nsfw`` — JSON boolean, ``true`` = sexual / adult content.
+  * ``minor_present`` — JSON boolean, ``true`` = a person who is, or appears
+    to be, under 18 is visible.
+  * ``null``/missing = not yet screened.
+
+A row with either flag ``true`` is a **safety red line**: it is rejected in
+both tolerant and strict mode (kind ``safety_red_line``) and never reaches
+the sample list, exactly like a forbidden source. Unscreened rows are kept
+by the loader; ``scripts/check_av_manifest.py --require-safety-flags``
+turns "unscreened" into a gate failure / drop before real-data training.
+
 Tolerant mode (default) drops bad rows into ``report.errors`` and keeps
 going — one corrupt line must not kill a multi-hour training launch. Strict
 mode raises on the first bad row for CI/validation use. Forbidden sources
@@ -45,6 +58,11 @@ REQUIRED_KEYS = ("video", "audio", "caption", "source")
 # Optional boolean quality flags (None = not annotated).
 QUALITY_FLAGS = ("burned_subtitles", "has_bgm", "music_only")
 
+# Safety flags (None = not screened). ``True`` on either is a red line.
+SAFETY_FLAGS = ("nsfw", "minor_present")
+
+SAFETY_RED_LINE = "safety red line"
+
 _RAW_SNIPPET = 120
 
 
@@ -59,6 +77,8 @@ class AVSample:
     has_bgm: bool | None = None
     music_only: bool | None = None
     weight: float | None = None  # optional down-weight from manifest_filter (0, 1]
+    nsfw: bool | None = None  # safety: never True on a loaded sample
+    minor_present: bool | None = None  # safety: never True on a loaded sample
 
     @property
     def audio_text(self) -> str:
@@ -68,13 +88,21 @@ class AVSample:
     def flags(self) -> dict[str, bool | None]:
         return {name: getattr(self, name) for name in QUALITY_FLAGS}
 
+    def safety_flags(self) -> dict[str, bool | None]:
+        return {name: getattr(self, name) for name in SAFETY_FLAGS}
+
+    @property
+    def safety_cleared(self) -> bool:
+        """True only when *every* safety flag was screened and is ``False``."""
+        return all(getattr(self, name) is False for name in SAFETY_FLAGS)
+
 
 @dataclass(frozen=True)
 class ManifestRowError:
     """One rejected manifest row. ``raw`` is a truncated copy for debugging."""
 
     lineno: int  # 1-based line number in the manifest file
-    kind: str  # json | schema | forbidden_source
+    kind: str  # json | schema | forbidden_source | safety_red_line
     message: str
     raw: str = ""
 
@@ -110,6 +138,17 @@ class ManifestReport:
                 1 for e in self.errors if e.kind == "forbidden_source"
             ),
         }
+        # Absent unless used, so legacy summaries / gate snapshots are unchanged.
+        safety_rejected = sum(1 for e in self.errors if e.kind == "safety_red_line")
+        if safety_rejected or any(
+            getattr(s, n) is not None for s in self.samples for n in SAFETY_FLAGS
+        ):
+            cleared = sum(1 for s in self.samples if s.safety_cleared)
+            out["safety"] = {
+                "rejected": safety_rejected,
+                "cleared": cleared,
+                "unscreened": len(self.samples) - cleared,
+            }
         if any(s.audio_caption for s in self.samples):
             out["audio_caption"] = sum(1 for s in self.samples if s.audio_caption)
         if any(getattr(s, n) is not None for s in self.samples for n in QUALITY_FLAGS):
@@ -128,6 +167,13 @@ def check_source(source: str) -> None:
     low = source.lower()
     if any(bad in low for bad in FORBIDDEN_SOURCES):
         raise ValueError(f"forbidden training source (license red line): {source}")
+
+
+def check_safety(flags: dict) -> None:
+    """Raise on the SFW red line: any safety flag that is ``True``."""
+    hits = [name for name in SAFETY_FLAGS if flags.get(name) is True]
+    if hits:
+        raise ValueError(f"{SAFETY_RED_LINE}: row flagged {hits}; never trainable")
 
 
 def _snippet(raw: str) -> str:
@@ -168,6 +214,13 @@ def parse_manifest_row(
         if value is not None and not isinstance(value, bool):
             raise ValueError(f"key {name!r} must be a JSON boolean or null")
         flags[name] = value
+    safety: dict[str, bool | None] = {}
+    for name in SAFETY_FLAGS:
+        value = obj.get(name)
+        if value is not None and not isinstance(value, bool):
+            raise ValueError(f"key {name!r} must be a JSON boolean or null")
+        safety[name] = value
+    check_safety(safety)
 
     weight = obj.get("weight")
     if weight is not None:
@@ -189,6 +242,7 @@ def parse_manifest_row(
         audio_caption=audio_caption,
         weight=weight,
         **flags,
+        **safety,
     )
 
 
@@ -225,11 +279,12 @@ def load_manifest(manifest_path: str | Path, *, strict: bool = False) -> Manifes
                     obj, lineno=lineno, base_dir=path.parent, raw=_snippet(line)
                 )
             except ValueError as exc:
-                kind = (
-                    "forbidden_source"
-                    if "forbidden training source" in str(exc)
-                    else "schema"
-                )
+                if "forbidden training source" in str(exc):
+                    kind = "forbidden_source"
+                elif SAFETY_RED_LINE in str(exc):
+                    kind = "safety_red_line"
+                else:
+                    kind = "schema"
                 err = ManifestRowError(lineno, kind, str(exc), _snippet(line))
                 if strict:
                     raise ValueError(f"manifest line {lineno}: {exc}") from exc
@@ -293,6 +348,7 @@ class AVDataset(Dataset):
         """
         sample = self.samples[idx]
         check_source(sample.source)  # defence in depth; manifest load already gated
+        check_safety(sample.safety_flags())
         frames = decode_video(
             sample.video_path,
             fps=self.fps,
