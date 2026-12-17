@@ -33,7 +33,7 @@ NS_COEFFS = (3.4445, -4.7750, 2.0315)
 # Names routed to AdamW even if they are matrices: input/output adapters,
 # modality/time tables (the blog keeps "adapters" on Adam).
 DEFAULT_ADAM_PATTERNS = (
-    r"(^|\.)(video_in|audio_in|text_in|video_out|audio_out)\.",
+    r"(^|\.)(video_in|audio_in|text_in|ref_in|lowres_in|video_out|audio_out)\.",
     r"modality_embed",
     r"(^|\.)modulation$",
     r"out_mod",

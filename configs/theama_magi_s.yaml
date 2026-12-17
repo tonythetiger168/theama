@@ -27,6 +27,7 @@ training:
   mu: 0.0
   sigma: 1.0
   cfg_dropout: 0.1
+  ref_dropout: 0.1        # drop all reference images of a row (works with and without refs)
   video_loss_weight: 1.0
   audio_loss_weight: 1.0
   task_mix: {t2va: 0.6, i2va: 0.2, v2a: 0.1, a2v: 0.1}

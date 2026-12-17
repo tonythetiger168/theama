@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Theama-MAGI latent spatiotemporal upscaler, XS size (research track).
+# MAGI-2 (full release, sand.ai/blog/magi-2) generates a low-res latent first,
+# then a latent upscaler lifts it to 1080p/25fps while re-reading the
+# reference images. Same single-stream backbone as theama_magi_xs.yaml plus a
+# zero-initialised low-res input path (lowres_cond); audio is clean conditioning.
+# The base -> upscaler factors below are an assumption, not a MAGI-2 number.
+model:
+  dim: 512
+  layers: 12
+  heads: 8
+  dense_boundary: 2
+  ffn_hidden: 2048
+  moe_heads: 4
+  moe_head_dim: 128
+  moe_experts: 32
+  moe_top_k: 2
+  moe_hidden: 512
+  moe_bias_update_rate: 0.001
+  swiglu_limit: 7.0
+  video_channels: 48
+  patch: [1, 2, 2]
+  audio_channels: 2048
+  text_dim: 4096
+  grad_checkpoint: true
+  max_refs: 20
+  lowres_cond: true
+training:
+  lr: 0.0002
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  mu: 0.0
+  sigma: 1.0
+  cfg_dropout: 0.1
+  ref_dropout: 0.1
+  upscale_factor: [2, 2]   # (temporal, spatial) latent downsample to build the condition
+  lowres_noise: 0.05       # noise augmentation on the low-res condition
+  video_loss_weight: 1.0
+  audio_loss_weight: 1.0

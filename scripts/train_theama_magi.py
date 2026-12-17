@@ -13,6 +13,9 @@ Real joint-cache training (``--av-cache`` / ``--text-cache``) is BLOCKED
 until the training-rights verifier lands on main; the CLI refuses before any
 cache read or model init.
 
+The smoke also covers reference-image conditioning and the latent
+spatiotemporal upscaler (configs/theama_magi_upscaler_xs.yaml).
+
 Synthetic memory/throughput probe at real latent shapes (no caches needed),
 useful to size a pod before paying for data encoding:
 
@@ -44,7 +47,7 @@ SMOKE_MODEL = dict(
 
 def synthetic_batches(n: int, *, batch_size: int, channels: int, frames: int, height: int,
                       width: int, audio_len: int, audio_channels: int, text_len: int,
-                      text_dim: int, seed: int = 0) -> list[dict]:
+                      text_dim: int, refs: int = 0, seed: int = 0) -> list[dict]:
     import torch
 
     gen = torch.Generator().manual_seed(seed)
@@ -57,6 +60,11 @@ def synthetic_batches(n: int, *, batch_size: int, channels: int, frames: int, he
             "video_cond": torch.randn(batch_size, text_len, text_dim, generator=gen),
             "text_mask": torch.arange(text_len)[None] < lens[:, None],
         })
+        if refs:
+            n_ref = torch.randint(1, refs + 1, (batch_size,), generator=gen)
+            out[-1]["ref_latents"] = torch.randn(batch_size, refs, channels, height, width,
+                                                 generator=gen)
+            out[-1]["ref_mask"] = torch.arange(refs)[None] < n_ref[:, None]
     return out
 
 
@@ -123,7 +131,7 @@ def _smoke(args) -> int:
     torch.manual_seed(args.seed)
     batches = synthetic_batches(
         2, batch_size=2, channels=8, frames=3, height=4, width=4, audio_len=10,
-        audio_channels=12, text_len=6, text_dim=24, seed=args.seed,
+        audio_channels=12, text_len=6, text_dim=24, refs=2, seed=args.seed,
     )
     tcfg = {"lr": 3e-3, "cfg_dropout": 0.2, "task_seed": args.seed,
             "amp_bf16": args.dtype == "bf16",
@@ -137,11 +145,31 @@ def _smoke(args) -> int:
                     log_every=1, save_every=2, resume="auto")
     assert s2["resumed_from"] == 8 and s2["steps_completed"] == 10, s2
     b = batches[0]
-    v, a = sample_euler(model2, b["video_cond"].to(device, dtype), b["text_mask"].to(device),
-                        tuple(b["video_tokens"].shape), tuple(b["audio_latent"].shape), steps=3)
+    text, tmask = b["video_cond"].to(device, dtype), b["text_mask"].to(device)
+    refs, rmask = b["ref_latents"].to(device, dtype), b["ref_mask"].to(device)
+    v, a = sample_euler(model2, text, tmask, (2, 8, 2, 2, 2), tuple(b["audio_latent"].shape),
+                        steps=3, refs=refs, ref_mask=rmask)
     assert torch.isfinite(v).all() and torch.isfinite(a).all()
+
+    # Latent spatiotemporal upscaler (MAGI-2 full release): train a few steps,
+    # then lift the base sample 2x in time and space, re-reading the references.
+    up_cfg = dict(SMOKE_MODEL, lowres_cond=True)
+    up = TheamaMagi(up_cfg).to(device, dtype)
+    up_tcfg = {"lr": 3e-3, "cfg_dropout": 0.2, "task_seed": args.seed,
+               "amp_bf16": args.dtype == "bf16", "upscale_factor": [2, 2]}
+    up_batches = synthetic_batches(
+        2, batch_size=2, channels=8, frames=4, height=4, width=4, audio_len=10,
+        audio_channels=12, text_len=6, text_dim=24, refs=2, seed=args.seed + 1,
+    )
+    s3 = train_loop(TheamaMagiTrainer(up, up_tcfg), up_batches, out_dir=out / "upscaler",
+                    steps=4, log_every=1, save_every=4, resume=None)
+    assert s3["final_metrics"]["task"] == "upscale", s3
+    v_hi, a_hi = sample_euler(up, text, tmask, (2, 8, 4, 4, 4), tuple(a.shape), steps=3,
+                              refs=refs, ref_mask=rmask, lowres=v, audio_cond=a)
+    assert v_hi.shape == (2, 8, 4, 4, 4) and torch.isfinite(v_hi).all()
+    assert torch.equal(a_hi, a)
     print(json.dumps({"smoke": s1["final_metrics"], "resumed_from": s2["resumed_from"],
-                      "params": s1["params"]}))
+                      "upscaler": s3["final_metrics"], "params": s1["params"]}))
     print("THEAMA_MAGI_SMOKE_OK")
     return 0
 
@@ -170,7 +198,7 @@ def _synthetic(args) -> int:
         2, batch_size=args.batch_size, channels=m.get("video_channels", 48), frames=args.frames,
         height=args.height, width=args.width, audio_len=args.audio_len,
         audio_channels=m.get("audio_channels", 2048), text_len=args.text_len,
-        text_dim=m.get("text_dim", 4096), seed=args.seed,
+        text_dim=m.get("text_dim", 4096), refs=args.refs, seed=args.seed,
     )
     summary = train_loop(trainer, batches, out_dir=Path(args.out), steps=args.steps,
                          log_every=args.log_every, save_every=args.save_every, resume=args.resume)
@@ -223,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--width", type=int, default=52, help="--synthetic: latent width")
     ap.add_argument("--audio-len", type=int, default=172, help="--synthetic: audio tokens")
     ap.add_argument("--text-len", type=int, default=64, help="--synthetic: text tokens")
+    ap.add_argument("--refs", type=int, default=0,
+                    help="--synthetic: reference images per row (MAGI-2 full allows up to 20)")
     args = ap.parse_args(argv)
     if args.smoke:
         return _smoke(args)

@@ -9,9 +9,19 @@ import torch
 import yaml
 
 from theama.model.magi_moe import MultiHeadMoE
-from theama.model.theama_magi import AUDIO, TEXT, VIDEO, TheamaMagi, build_coords, rope_3axis
+from theama.model.theama_magi import (
+    AUDIO,
+    MODALITIES,
+    REF,
+    TEXT,
+    VIDEO,
+    TheamaMagi,
+    build_coords,
+    rope_3axis,
+)
 from theama.train.muon import MuonAdamW, newton_schulz, split_param_groups
 from theama.train.train_theama_magi import (
+    UPSCALE_TASK,
     TheamaMagiTrainer,
     _masked_mse,
     normalize_task_mix,
@@ -173,9 +183,9 @@ def test_per_frame_video_time_accepted():
               torch.rand(2, 5), torch.rand(2))
 
 
-def test_per_modality_qk_norm_has_three_scales():
+def test_per_modality_qk_norm_has_one_scale_per_modality():
     model = TheamaMagi(TINY)
-    assert len(model.blocks[0].q_norm.norms) == 3
+    assert len(model.blocks[0].q_norm.norms) == len(MODALITIES) == 4
 
 
 def test_patchify_roundtrip():
@@ -361,3 +371,126 @@ def test_moe_handles_unused_experts_and_single_token():
     moe = MultiHeadMoE(16, heads=2, head_dim=8, experts=16, top_k=1, hidden=8)
     x = torch.randn(1, 16)
     torch.testing.assert_close(moe(x), moe.forward_dense_reference(x), atol=1e-5, rtol=1e-4)
+
+
+# ---- MAGI-2 full release: reference images + latent upscaler -------------------
+
+
+def _refs(b=2, r=3, seed=5):
+    return torch.randn(b, r, 8, 4, 6, generator=torch.Generator().manual_seed(seed))
+
+
+def test_coords_place_references_before_text_with_own_grid():
+    coords, mod = build_coords(4, (2, 2, 2), 3, ref_count=2, ref_grid=(2, 3))
+    assert mod.tolist() == [TEXT] * 4 + [REF] * 12 + [VIDEO] * 8 + [AUDIO] * 3
+    ref_t = coords[4:16, 0].view(2, 6)
+    assert ref_t[:, 0].tolist() == [-6.0, -5.0]  # one slot per reference, before text
+    assert (ref_t == ref_t[:, :1]).all()
+    assert coords[4:10, 2].tolist() == [-1.0, 0.0, 1.0] * 2  # centred w grid
+    with pytest.raises(ValueError):
+        build_coords(4, (2, 2, 2), 3, ref_count=2)
+
+
+def test_references_change_output_and_padded_refs_are_ignored():
+    torch.manual_seed(0)
+    model = TheamaMagi(TINY).eval()
+    _open_heads(model)
+    b = _batch()
+    t = torch.full((2,), 0.5)
+    args = (b["video_tokens"], b["audio_latent"], b["video_cond"], b["text_mask"], t, t)
+    v0, a0 = model(*args)
+    refs = _refs()
+    v1, _ = model(*args, refs=refs)
+    assert (v0 - v1).abs().max() > 1e-4
+    # A reference slot masked out is ignored, whatever it holds.
+    mask = torch.tensor([[True, True, False], [True, False, False]])
+    v2, a2 = model(*args, refs=refs, ref_mask=mask)
+    junk = refs.clone()
+    junk[~mask] = 77.0
+    v3, a3 = model(*args, refs=junk, ref_mask=mask)
+    torch.testing.assert_close(v2, v3)
+    torch.testing.assert_close(a2, a3)
+    # All references masked == no references.
+    v4, a4 = model(*args, refs=refs, ref_mask=torch.zeros(2, 3, dtype=torch.bool))
+    torch.testing.assert_close(v4, v0)
+    torch.testing.assert_close(a4, a0)
+
+
+def test_reference_count_limit_and_shape_checks():
+    model = TheamaMagi(dict(TINY, max_refs=2))
+    b = _batch()
+    t = torch.rand(2)
+    with pytest.raises(ValueError, match="max_refs"):
+        model(b["video_tokens"], b["audio_latent"], b["video_cond"], b["text_mask"], t, t,
+              refs=_refs(r=3))
+    with pytest.raises(ValueError, match="channels"):
+        model(b["video_tokens"], b["audio_latent"], b["video_cond"], b["text_mask"], t, t,
+              refs=torch.randn(2, 1, 7, 4, 4))
+    assert TheamaMagi(TINY).cfg.max_refs == 20  # MAGI-2 full: up to 20 references
+
+
+def test_trainer_with_references_and_ref_dropout():
+    torch.manual_seed(0)
+    tr = TheamaMagiTrainer(TheamaMagi(TINY), {"lr": 3e-3, "ref_dropout": 0.5})
+    b = dict(_batch(), ref_latents=_refs(), ref_mask=torch.tensor([[1, 1, 0], [1, 0, 0]]).bool())
+    out = tr.train_step(b, task="i2va")
+    assert out["task"] == "i2va" and torch.isfinite(torch.tensor(out["loss"]))
+
+
+def test_upscaler_requires_lowres_and_starts_as_base_model():
+    up = TheamaMagi(dict(TINY, lowres_cond=True)).eval()
+    _open_heads(up)
+    base = TheamaMagi(TINY).eval()
+    base.load_state_dict({k: v for k, v in up.state_dict().items() if not k.startswith("lowres_in")})
+    b = _batch()
+    t = torch.full((2,), 0.5)
+    args = (b["video_tokens"], b["audio_latent"], b["video_cond"], b["text_mask"], t, t)
+    low = torch.randn(2, 8, 2, 2, 2)
+    with pytest.raises(ValueError, match="lowres"):
+        up(*args)
+    with pytest.raises(ValueError, match="lowres_cond"):
+        base(*args, lowres=low)
+    # lowres_in is zero-initialised: the upscaler starts exactly as the base model.
+    v_up, a_up = up(*args, lowres=low)
+    v_b, a_b = base(*args)
+    torch.testing.assert_close(v_up, v_b)
+    torch.testing.assert_close(a_up, a_b)
+
+
+def test_upscaler_trainer_learns_from_lowres_and_keeps_audio_clean():
+    torch.manual_seed(0)
+    tr = TheamaMagiTrainer(TheamaMagi(dict(TINY, lowres_cond=True)),
+                           {"lr": 3e-3, "cfg_dropout": 0.0, "upscale_factor": [2, 2]})
+    b = dict(_batch(f=4), ref_latents=_refs())
+    low = tr.make_lowres(b["video_tokens"])
+    assert low.shape == (2, 8, 2, 2, 2)
+    first = tr.train_step(b)
+    assert first["task"] == UPSCALE_TASK
+    assert first["loss_audio"] == 0.0  # audio is clean conditioning
+    for _ in range(30):
+        last = tr.train_step(b)
+    assert last["loss"] < first["loss"]
+    assert tr.model.lowres_in.weight.abs().sum() > 0  # the low-res path opened
+    with pytest.raises(ValueError, match="upscale"):
+        tr.train_step(b, task="t2va")
+
+
+def test_sampler_with_references_and_upscaler_keeps_audio():
+    base = TheamaMagi(TINY)
+    b = _batch()
+    refs = _refs()
+    v, a = sample_euler(base, b["video_cond"], b["text_mask"], (2, 8, 2, 2, 2), (2, 10, 12),
+                        steps=2, refs=refs)
+    up = TheamaMagi(dict(TINY, lowres_cond=True))
+    v2, a2 = sample_euler(up, b["video_cond"], b["text_mask"], (2, 8, 4, 4, 4), (2, 10, 12),
+                          steps=2, refs=refs, lowres=v, audio_cond=a)
+    assert v2.shape == (2, 8, 4, 4, 4) and torch.isfinite(v2).all()
+    torch.testing.assert_close(a2, a)
+
+
+def test_upscaler_config_builds():
+    cfg = yaml.safe_load((ROOT / "configs" / "theama_magi_upscaler_xs.yaml").read_text())
+    with torch.device("meta"):
+        model = TheamaMagi(cfg["model"])
+    assert model.cfg.lowres_cond and model.lowres_in is not None
+    assert model.param_report()["total_params"] < 0.4e9

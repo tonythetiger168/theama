@@ -16,6 +16,9 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
    [`magi-2-av-alignment.md`](magi-2-av-alignment.md)。
 3. 前作 MAGI-1 論文（arXiv 2505.13211）：chunk 式自回歸擴散，本輪**未**採用（見「未實作」）。
 
+4. Sand.ai 部落格〈MAGI-2〉正式版（<https://sand.ai/blog/magi-2#architecture>，2026-11-24），
+   見下方「MAGI-2 正式版對照（2026-12-17）」。
+
 全部為 clean-room 重寫，沒有複製 MAGI-2 程式碼，也沒有下載 MAGI-2 權重。
 
 ## 對照表：MAGI-2 部落格 vs. Theama-MAGI
@@ -59,6 +62,24 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
 架構在我們的資料上能不能學到同步，（2）累積自研訓練管線，（3）之後擴大時有數據可依。
 要達到可用畫質，粗估需要百萬級授權乾淨片段與數千 GPU 小時；這是 Tony 要拍板的預算問題。
 
+## MAGI-2 正式版對照（2026-12-17）
+
+請求：Tony 2026-12-17「做一個像 https://sand.ai/blog/magi-2/#architecture」。
+
+正式版部落格公開的架構重點與本 repo 的對應：
+
+| MAGI-2 正式版（部落格） | Theama-MAGI |
+|---|---|
+| 480B 總參數、約 28B 啟用 | S 1.8B／0.29B，XS 0.24B／0.05B（研究規模，見「規模與成本」） |
+| **Multi-Head Latent MoE**：token 先投影並切成多個 head，每個 head 有自己的 router 與專家池，路由只在 head 內；比 LatentMoE 快約 22%，8 head 版本 val loss 低於標準 MoE | 已有：`MultiHeadMoE`（`w_in` 切 head → 每 head 獨立 router／專家 → `w_out` 合併），單卡不需要 head parallel |
+| 數千個窄專家（MagiMoE） | 結構相同，專家數是設定值（S 64、XS 32），規模放大時調 `moe_experts`／`moe_hidden` |
+| MagiMuon | 已有：`MuonAdamW` |
+| **每次最多 20 張參考圖** | **本次新增**：`refs (B,R,C,H,W)` + `ref_mask`，`max_refs: 20`。參考圖是乾淨 latent（t = 0），自己的模態 id 與 QK-norm scale，RoPE 時間放在文字前每張一格，空間沿用置中格點；被遮罩的參考圖對輸出完全無影響；訓練用 `ref_dropout` 讓同一模型有無參考圖都能用 |
+| **latent 時空超解析器**到 1080p／25fps，並重新注入參考圖 | **本次新增**：`lowres_cond: true` 的同骨幹模型（`configs/theama_magi_upscaler_xs.yaml`）。低解析 latent 三線性放大後經零初始化的 `lowres_in` 加到影像 token（初始化時與 base 模型輸出完全相同）；參考圖照樣在同一序列裡；音訊當乾淨條件不算 loss。訓練時以 `upscale_factor`（預設時間 2、空間 2）把乾淨 latent 降採樣並加 `lowres_noise` 當條件；`sample_euler(..., lowres=, audio_cond=)` 可把 base 的結果接著放大 |
+| 30 秒影片、約 4T token 預訓練、AA Elo 1150.3 | 未做：需要真資料訓練（目前封鎖）與 M3 延伸 |
+
+部落格**沒寫**的：層數、維度、attention／位置編碼／正規化細節、VAE、文字編碼器、chunk 自回歸設計（官方說技術報告之後發），以及超解析器的倍率與條件注入方式。上表「本次新增」的做法都是我們的假設，技術報告出來後再對齊。
+
 ## 程式位置
 
 - `src/theama/model/magi_moe.py`：`MultiHeadMoE`（含 dense oracle 供測試）、`SwiGLUFFN`。
@@ -68,7 +89,8 @@ MAGI-2 **沒有正式論文**。可用的公開資料只有：
   MoE bias 更新、bf16 autocast）、`sample_euler`（分模態 CFG）。
 - `scripts/train_theama_magi.py`：`--smoke`（印 `THEAMA_MAGI_SMOKE_OK`）、`--synthetic`（真實尺寸的
   記憶體/速度探針）、真資料模式（吃既有 `--av-cache`／`--text-cache`）。
-- `tests/test_theama_magi.py`：37 項；CPU 全套 **786 passed, 1 skipped**。
+- `tests/test_theama_magi.py`：45 項（2026-12-17 新增 8 項：參考圖座標、遮罩、上限、訓練、超解析器零初始化等價、超解析器訓練、串接取樣、設定檔）。
+- `configs/theama_magi_upscaler_xs.yaml`：XS 尺寸的 latent 時空超解析器。
 - **真資料訓練目前封鎖**：`--av-cache`／`--text-cache` 模式一律拒絕，在讀 cache 與建模型之前就退出（PR #18 審查）。曾試過「核可檔＋SHA-256」的完整性閘門，但審查指出它會接受空檔、否決或未綁定素材的核可，所以移除。完整 training-rights verifier（獨立核可、逐素材 hash／用途比對、immutable cache；PR #12 留言中的 v2 候選）進 main 後，再接到 `_real()` 並加上合格授權的正向測試。
 
 ## 已驗證（CPU）
@@ -118,7 +140,7 @@ pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed
 - **Hierarchical Head Parallel、fused grouped-GEMM kernel**：多節點用；單卡規模用逐專家迴圈的參考路徑就夠，之後若吞吐不足再換 kernel。
 - **MAGI-1 式 chunk 自回歸**（block-causal、逐 chunk 遞增噪聲）：MAGI-2 部落格沒提；我們的 30 秒延伸走 M3 SVI。
   per-token 時間已經支援，之後要加只需要 block-causal mask 與 chunk 噪聲排程。
-- **1080p refiner、蒸餾 turbo VAE decoder**：屬於推論端，先不做。
+- **蒸餾 turbo VAE decoder**：屬於推論端，先不做。（1080p latent 超解析器已在 2026-12-17 加入，見上方對照。）
 - **Stable Audio VAE、Qwen3.5 文字編碼器**：授權未核，改用 DAC 與 umT5。
 
 ## 下一步（給 Kimi／下個 session）
@@ -127,4 +149,5 @@ pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed
 2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
 3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
 4. **吞吐**：若補零 batched matmul 仍是瓶頸（專家負載很不平均時補零浪費大），換成 grouped GEMM kernel；attention 可確認 SDPA 有走 flash kernel。
-5. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。
+5. **參考圖與超解析器的 GPU 探針**（2026-12-17 新增，尚未跑）：`--synthetic --refs 4` 量 S 設定多參考圖的記憶體；`--config configs/theama_magi_upscaler_xs.yaml --synthetic` 量超解析器。需要 Tony 在 thread 內打字同意計費。
+6. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。

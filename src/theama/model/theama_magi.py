@@ -48,8 +48,8 @@ from theama.model.magi_moe import MultiHeadMoE, SwiGLUFFN
 from theama.model.rope3d import apply_rope, audio_token_time_positions, rope_freqs
 from theama.train.train_joint_av import sinusoidal_time_embedding
 
-TEXT, VIDEO, AUDIO = 0, 1, 2
-MODALITIES = ("text", "video", "audio")
+TEXT, VIDEO, AUDIO, REF = 0, 1, 2, 3
+MODALITIES = ("text", "video", "audio", "reference")
 
 
 @dataclass
@@ -73,6 +73,10 @@ class TheamaMagiConfig:
     time_embed_dim: int = 256
     rope_theta: float = 10000.0
     grad_checkpoint: bool = False  # recompute each block in backward (saves activations)
+    # MAGI-2 (full release) accepts up to 20 reference images per request.
+    max_refs: int = 20
+    # Latent spatiotemporal upscaler mode: condition on a low-res clean latent.
+    lowres_cond: bool = False
     extra: dict = field(default_factory=dict)
 
     @classmethod
@@ -111,26 +115,46 @@ def rope_3axis(coords: torch.Tensor, head_dim: int, theta: float = 10000.0) -> t
     return torch.cat(parts, dim=-1)
 
 
+def _centered_grid(t: torch.Tensor, h: int, w: int, device) -> torch.Tensor:
+    hh = torch.arange(h, device=device, dtype=torch.float32) - (h - 1) / 2
+    ww = torch.arange(w, device=device, dtype=torch.float32) - (w - 1) / 2
+    return torch.stack(torch.meshgrid(t, hh, ww, indexing="ij"), dim=-1).reshape(-1, 3)
+
+
 def build_coords(
-    text_len: int, video_grid: tuple[int, int, int], audio_len: int, device=None
+    text_len: int,
+    video_grid: tuple[int, int, int],
+    audio_len: int,
+    device=None,
+    ref_count: int = 0,
+    ref_grid: tuple[int, int] | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return ``(coords (L,3), modality ids (L,))`` for the [text | video | audio] layout."""
+    """Return ``(coords (L,3), modality ids (L,))``.
+
+    Layout is ``[text | refs | video | audio]``. Text sits at negative times
+    ``-text_len .. -1``. Reference image ``r`` sits at time
+    ``-(text_len + ref_count) + r`` (before the text, one slot each, so
+    references are told apart by RoPE and never overlap the video timeline)
+    with its own centred spatial grid.
+    """
     f, h, w = video_grid
     text_t = torch.arange(-text_len, 0, device=device, dtype=torch.float32)
     text = torch.stack([text_t, torch.zeros_like(text_t), torch.zeros_like(text_t)], dim=-1)
+    parts, mods = [text], [torch.full((text_len,), TEXT, device=device, dtype=torch.long)]
+    if ref_count:
+        if ref_grid is None:
+            raise ValueError("ref_grid is required when ref_count > 0")
+        rh, rw = ref_grid
+        rt = torch.arange(ref_count, device=device, dtype=torch.float32) - (text_len + ref_count)
+        parts.append(_centered_grid(rt, rh, rw, device))
+        mods.append(torch.full((ref_count * rh * rw,), REF, device=device, dtype=torch.long))
     ft = torch.arange(f, device=device, dtype=torch.float32)
-    hh = torch.arange(h, device=device, dtype=torch.float32) - (h - 1) / 2
-    ww = torch.arange(w, device=device, dtype=torch.float32) - (w - 1) / 2
-    grid = torch.stack(torch.meshgrid(ft, hh, ww, indexing="ij"), dim=-1).reshape(-1, 3)
+    parts.append(_centered_grid(ft, h, w, device))
+    mods.append(torch.full((f * h * w,), VIDEO, device=device, dtype=torch.long))
     at = audio_token_time_positions(f, audio_len, device=device).float()
-    audio = torch.stack([at, torch.zeros_like(at), torch.zeros_like(at)], dim=-1)
-    coords = torch.cat([text, grid, audio], dim=0)
-    mod = torch.cat([
-        torch.full((text_len,), TEXT, device=device, dtype=torch.long),
-        torch.full((f * h * w,), VIDEO, device=device, dtype=torch.long),
-        torch.full((audio_len,), AUDIO, device=device, dtype=torch.long),
-    ])
-    return coords, mod
+    parts.append(torch.stack([at, torch.zeros_like(at), torch.zeros_like(at)], dim=-1))
+    mods.append(torch.full((audio_len,), AUDIO, device=device, dtype=torch.long))
+    return torch.cat(parts, dim=0), torch.cat(mods)
 
 
 # ---- blocks ------------------------------------------------------------------
@@ -139,7 +163,7 @@ def build_coords(
 class ModalityRMSNorm(nn.Module):
     """Per-head RMSNorm with one learnable scale per modality (MAGI-2 QK-norm)."""
 
-    def __init__(self, head_dim: int, modalities: int = 3, eps: float = 1e-6):
+    def __init__(self, head_dim: int, modalities: int = len(MODALITIES), eps: float = 1e-6):
         super().__init__()
         self.norms = nn.ModuleList(HeadRMSNorm(head_dim, eps) for _ in range(modalities))
 
@@ -214,7 +238,13 @@ class TheamaMagi(nn.Module):
         self.text_in = nn.Sequential(
             nn.Linear(cfg.text_dim, cfg.dim), nn.GELU(approximate="tanh"), nn.Linear(cfg.dim, cfg.dim)
         )
-        self.modality_embed = nn.Parameter(torch.zeros(3, cfg.dim))
+        # Reference images: clean latent frames, spatial patch only.
+        self.ref_in = nn.Linear(cfg.video_channels * ph * pw, cfg.dim)
+        # Upscaler: low-res latent, upsampled to the target grid, added to video tokens.
+        self.lowres_in = (
+            nn.Linear(cfg.video_channels * pt * ph * pw, cfg.dim) if cfg.lowres_cond else None
+        )
+        self.modality_embed = nn.Parameter(torch.zeros(len(MODALITIES), cfg.dim))
         self.time_mlp = nn.Sequential(
             nn.Linear(cfg.time_embed_dim, cfg.dim), nn.SiLU(), nn.Linear(cfg.dim, cfg.dim)
         )
@@ -235,6 +265,10 @@ class TheamaMagi(nn.Module):
         for head in (self.video_out, self.audio_out):
             nn.init.zeros_(head.weight)
             nn.init.zeros_(head.bias)
+        if self.lowres_in is not None:
+            # Upscaler starts as the base model; the low-res path opens during training.
+            nn.init.zeros_(self.lowres_in.weight)
+            nn.init.zeros_(self.lowres_in.bias)
 
     # -- patchify ------------------------------------------------------------
 
@@ -255,6 +289,15 @@ class TheamaMagi(nn.Module):
         x = x.view(b, f, h, w, c, pt, ph, pw).permute(0, 4, 1, 5, 2, 6, 3, 7)
         return x.reshape(b, c, f * pt, h * ph, w * pw)
 
+    def patchify_refs(self, refs: torch.Tensor) -> tuple[torch.Tensor, tuple[int, int]]:
+        """``(B, R, C, H, W)`` reference latents -> ``(B, R*h*w, C*ph*pw)`` tokens."""
+        b, r, c, h, w = refs.shape
+        _, ph, pw = self.cfg.patch
+        if c != self.cfg.video_channels or h % ph or w % pw:
+            raise ValueError(f"reference latents {tuple(refs.shape)} do not match channels/patch")
+        x = refs.reshape(b, r, c, h // ph, ph, w // pw, pw).permute(0, 1, 3, 5, 2, 4, 6)
+        return x.reshape(b, r * (h // ph) * (w // pw), c * ph * pw), (h // ph, w // pw)
+
     # -- forward -------------------------------------------------------------
 
     def forward(
@@ -265,21 +308,50 @@ class TheamaMagi(nn.Module):
         text_mask: torch.Tensor,
         video_t: torch.Tensor,
         audio_t: torch.Tensor,
+        refs: torch.Tensor | None = None,
+        ref_mask: torch.Tensor | None = None,
+        lowres: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Predict flow velocities for the video and audio latents.
 
         ``video_t`` is ``(B,)`` or per latent frame ``(B, F)``; ``audio_t`` is
         ``(B,)`` or per token ``(B, Ta)``. A time of 0 marks a clean
         conditioning token. Text is always clean.
+
+        ``refs`` ``(B, R, C, H, W)`` are clean reference-image latents (R <=
+        ``max_refs``); ``ref_mask`` ``(B, R)`` marks which are present, so rows
+        can carry different counts. Reference tokens sit in the same stream in
+        every block, so they are re-read at every layer and sampling step.
+        ``lowres`` ``(B, C, f, h, w)`` is the clean low-res latent for the
+        upscaler (``cfg.lowres_cond``); it is trilinearly resized to the target
+        latent grid and added to the video tokens.
         """
         b = video.shape[0]
         cfg = self.cfg
         v_tok, grid = self.patchify(video)
         lt, ta = text.shape[1], audio.shape[1]
-        coords, modality = build_coords(lt, grid, ta, device=video.device)
-        x = torch.cat(
-            [self.text_in(text), self.video_in(v_tok), self.audio_in(audio)], dim=1
-        ) + self.modality_embed[modality][None].to(v_tok.dtype)
+        v_emb = self.video_in(v_tok)
+        if lowres is not None:
+            if self.lowres_in is None:
+                raise ValueError("lowres given but model was built without lowres_cond")
+            up = F.interpolate(lowres.to(video.dtype), size=video.shape[2:], mode="trilinear",
+                               align_corners=False)
+            v_emb = v_emb + self.lowres_in(self.patchify(up)[0])
+        elif self.lowres_in is not None:
+            raise ValueError("upscaler model (lowres_cond) requires a lowres latent")
+        streams = [self.text_in(text)]
+        nr, ref_grid = 0, None
+        if refs is not None and refs.shape[1] > 0:
+            if refs.shape[1] > cfg.max_refs:
+                raise ValueError(f"{refs.shape[1]} references > max_refs={cfg.max_refs}")
+            r_tok, ref_grid = self.patchify_refs(refs.to(video.dtype))
+            streams.append(self.ref_in(r_tok))
+            nr = refs.shape[1]
+        streams += [v_emb, self.audio_in(audio)]
+        coords, modality = build_coords(lt, grid, ta, device=video.device,
+                                        ref_count=nr, ref_grid=ref_grid)
+        x = torch.cat(streams, dim=1) + self.modality_embed[modality][None].to(v_tok.dtype)
+        lr = nr * (ref_grid[0] * ref_grid[1] if ref_grid else 0)
 
         # Per-token flow time.
         f_tok = grid[0]
@@ -291,17 +363,20 @@ class TheamaMagi(nn.Module):
             vt = video_t[:, :: cfg.patch[0]]
         vt = vt.repeat_interleave(grid[1] * grid[2], dim=1)
         at = audio_t[:, None].expand(b, ta) if audio_t.ndim == 1 else audio_t
-        tt = torch.zeros(b, lt, device=video.device, dtype=vt.dtype)
+        tt = torch.zeros(b, lt + lr, device=video.device, dtype=vt.dtype)
         t_all = torch.cat([tt, vt, at.to(vt.dtype)], dim=1)  # (B, N)
         temb = sinusoidal_time_embedding(t_all.reshape(-1), cfg.time_embed_dim)
         temb = self.time_mlp(temb.to(x.dtype)).view(b, -1, cfg.dim)
         mod6 = self.time_mod(temb).view(b, -1, 6, cfg.dim)
 
         rope = rope_3axis(coords, cfg.dim // cfg.heads, cfg.rope_theta)
-        key_ok = torch.cat(
-            [text_mask.bool(), torch.ones(b, x.shape[1] - lt, dtype=torch.bool, device=x.device)],
-            dim=1,
-        )
+        keys = [text_mask.bool()]
+        if lr:
+            rm = (torch.ones(b, nr, dtype=torch.bool, device=x.device) if ref_mask is None
+                  else ref_mask.to(x.device).bool())
+            keys.append(rm.repeat_interleave(lr // nr, dim=1))
+        keys.append(torch.ones(b, x.shape[1] - lt - lr, dtype=torch.bool, device=x.device))
+        key_ok = torch.cat(keys, dim=1)
         attn_mask = None if bool(key_ok.all()) else key_ok[:, None, None, :]
 
         for blk in self.blocks:
@@ -315,8 +390,9 @@ class TheamaMagi(nn.Module):
         shift, scale = (self.out_mod[None, None] + temb[:, :, None]).unbind(dim=2)
         x = self.norm_out(x) * (1 + scale) + shift
         nv = grid[0] * grid[1] * grid[2]
-        v_pred = self.unpatchify(self.video_out(x[:, lt:lt + nv]), grid)
-        a_pred = self.audio_out(x[:, lt + nv:])
+        v0 = lt + lr
+        v_pred = self.unpatchify(self.video_out(x[:, v0:v0 + nv]), grid)
+        a_pred = self.audio_out(x[:, v0 + nv:])
         return v_pred, a_pred
 
     # -- utilities -----------------------------------------------------------
