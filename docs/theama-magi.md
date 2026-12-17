@@ -134,6 +134,21 @@ pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed
 
 品質與同步仍沒有任何數據（只跑過隨機 latent）。
 
+## 1080P 超解析器探針（2026-12-17，A40，約 $0.03）
+
+Pod `cdtdnapzmwh685`（A40 48 GB，已刪除），commit `b3a82f8`，torch 2.8.0.dev／CUDA 12.8。
+設定 `configs/theama_magi_upscaler_xs.yaml`（237.7M 總參數、48.9M 啟用），bf16 autocast、2 張參考圖、grad checkpoint。
+1080P latent 為 68×120（Wan2.2 VAE 16 倍），合成資料。
+
+| 探針 | 形狀 | 峰值顯存 | 速度 |
+|---|---|---|---|
+| P1 訓練，1080P 裁切 | 8 latent 幀 | 6.47 GiB | 首步 4.9 s，之後 2.22–2.28 s/步 |
+| P2 訓練，5 秒 1080P 全長 | 32 latent 幀 | 16.84 GiB | 首步 19.0 s，之後 16.45–16.99 s/步 |
+| P3 推論，5 秒 1080P | 32 latent 幀 | 10.10 GiB | 1.739 s／forward |
+
+推論換算：30 步、文字 CFG（每步 2 次 forward）約 105 秒放大一段 5 秒 1080P（XS 尺寸）。
+結果在 trinity `C:\Users\chien\aios\theama\results\runpod\magi-upscaler-1080p\`。
+
 ## 未實作（與原因）
 
 - **mHC、attention sink、gating 參數**：部落格只在優化器段落提到名稱，沒有定義，等官方說明再補。
@@ -149,5 +164,5 @@ pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed
 2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
 3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
 4. **吞吐**：若補零 batched matmul 仍是瓶頸（專家負載很不平均時補零浪費大），換成 grouped GEMM kernel；attention 可確認 SDPA 有走 flash kernel。
-5. **參考圖與超解析器的 GPU 探針**（2026-12-17 新增，尚未跑）：`--synthetic --refs 4` 量 S 設定多參考圖的記憶體；`--config configs/theama_magi_upscaler_xs.yaml --synthetic` 量超解析器。需要 Tony 在 thread 內打字同意計費。
+5. ~~超解析器 GPU 探針~~：2026-12-17 完成（見「1080P 超解析器探針」）。S 尺寸的超解析器與 S 的多參考圖記憶體還沒量。
 6. **決策點**：上述數據回來後，再由 Tony 決定是否擴到更大尺寸或持續當研究線。

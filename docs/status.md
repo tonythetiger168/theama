@@ -384,7 +384,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    backbone unless Tony decides otherwise after these numbers.
    2026-12-17: reference-image conditioning (`--refs`, up to 20) and the latent
    spatiotemporal upscaler were added after the MAGI-2 full-release blog;
-   CPU-tested only, GPU probe of both still to do (needs Tony's billing approval).
+   A40 probe 2026-12-17 (pod `cdtdnapzmwh685`, deleted, ~$0.03) of the XS
+   upscaler at 1080P latents (68x120): 5 s full clip trains at 16.84 GiB /
+   ~16.7 s/step, 8-frame crop 6.47 GiB / 2.25 s/step, inference 1.74 s per
+   forward at 10.10 GiB.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
 step.
