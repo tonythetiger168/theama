@@ -34,6 +34,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact source revision before dependency installation
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse --verify HEAD)
+          test -n "$EXPECTED_SHA" && test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
