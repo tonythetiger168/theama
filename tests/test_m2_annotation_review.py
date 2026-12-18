@@ -11,8 +11,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -87,14 +89,47 @@ def test_review_page_relative_paths_and_safe_embedding(tmp_path):
     assert items[0]["suggested"]["has_bgm"] is True
 
 
+def _launch_review_browser(browser_type, error_type, *, required):
+    try:
+        return browser_type.launch()
+    except error_type as exc:
+        if required:
+            raise
+        pytest.skip(f"browser unavailable: {exc}")
+
+
+@pytest.mark.parametrize("required", [False, True])
+def test_browser_launch_gate(required):
+    class Unavailable(Exception):
+        pass
+
+    def fail():
+        raise Unavailable("synthetic launch failure")
+
+    expected = Unavailable if required else pytest.skip.Exception
+    with pytest.raises(expected):
+        _launch_review_browser(SimpleNamespace(launch=fail), Unavailable, required=required)
+
+
+def test_successful_launch_preserved():
+    browser = object()
+    assert _launch_review_browser(
+        SimpleNamespace(launch=lambda: browser), RuntimeError, required=True
+    ) is browser
+
+
 def test_review_page_runs_in_browser_and_exports_sidecar(tmp_path):
-    pw = pytest.importorskip("playwright.sync_api")
+    required = os.environ.get("THEAMA_REQUIRE_BROWSER_TESTS") == "1"
+    if required:
+        import playwright.sync_api as pw
+    else:
+        pw = pytest.importorskip("playwright.sync_api")
     rows = [_annotated_row(0, 0.9, 0.0), _annotated_row(1, 0.0, 0.9)]
     loaded = load_annotated_rows(_manifest(tmp_path, rows))
     page_path = write_review_page(loaded, tmp_path / "review")
-    try:
-        with pw.sync_playwright() as p:
-            browser = p.chromium.launch()
+    with pw.sync_playwright() as p:
+        browser = _launch_review_browser(p.chromium, pw.Error, required=required)
+        try:
             page = browser.new_page(accept_downloads=True)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -105,9 +140,8 @@ def test_review_page_runs_in_browser_and_exports_sidecar(tmp_path):
                 page.click("text=下載 review.jsonl")
             out = tmp_path / "review.jsonl"
             dl.value.save_as(out)
+        finally:
             browser.close()
-    except Exception as exc:  # no browser available in this environment
-        pytest.skip(f"browser unavailable: {exc}")
     assert errors == []
     lines = [json.loads(x) for x in out.read_text().splitlines()]
     assert lines[0] == {"video": _key(tmp_path, 0), "has_bgm": False, "music_only": False,
