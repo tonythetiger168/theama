@@ -388,6 +388,11 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    upscaler at 1080P latents (68x120): 5 s full clip trains at 16.84 GiB /
    ~16.7 s/step, 8-frame crop 6.47 GiB / 2.25 s/step, inference 1.74 s per
    forward at 10.10 GiB.
+   2026-12-18: Tony chose a CC0/public-domain-only real-data lane
+   (`scripts/build_public_domain_manifest.py`, `src/theama/data/public_domain.py`,
+   `--public-domain-manifest`); every other real source stays blocked until the
+   PR #20 verifier is on main. Next: build ~200-clip manifest + GPU encode + XS run
+   (needs Tony's typed billing approval).
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
 step.

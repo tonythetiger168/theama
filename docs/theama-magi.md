@@ -134,6 +134,31 @@ pod `mvu4ampgf1i8qz`（已刪除），commit `e182b7b`，同樣的指令與 seed
 
 品質與同步仍沒有任何數據（只跑過隨機 latent）。
 
+## CC0／公有領域訓練通道（2026-12-18）
+
+Tony 2026-12-18：「先拿免費的來用，來 training 一下」，並在決策卡上選了「開 CC0／公有領域專用通道」。
+
+- 其他真資料**照樣封鎖**，要等 PR #20 的完整 training-rights verifier 合進 main。唯一的例外是這條通道。
+- 來源只收 Wikimedia Commons 和 Internet Archive。授權必須是來源 metadata 自己寫的 CC0-1.0、PDM-1.0，或 Commons 的 `pd`。只要 Commons 有任何 `Restrictions`（肖像權、商標等）、標了 `NonFree`、或授權代碼和 URL 互相矛盾，一律跳過。Pexels／Pixabay 的條款禁止 AI 訓練，不收（見 PR #23）。
+- 下載時，每個檔案的 SHA-1 和大小都要跟來源公布的值一致。manifest 每列記錄 `rights_lane: public-domain-v1`、`license`、`license_evidence`（原始 metadata）、`sha1`、來源頁面與作者。
+- 訓練前（`scripts/train_theama_magi.py --public-domain-manifest`）會重新做三件事，任一列不合格就整份拒絕，而且在讀 cache、建模型之前就退出：從原始 evidence 重算授權、重新 hash 每個檔案、確認 AV cache 裡每一筆已編碼的列都指向驗證過的檔案。通過後會寫出 `rights_audit.json`。
+- 還沒涵蓋：來源本身標錯授權的情況；cache 只綁到原始檔，沒有證明 latent 張量就是從那些檔案編出來的（還沒有 immutable cache 簽章）。
+- 字幕目前是用標題和描述當暫代，正式訓練前建議先跑標註器。
+
+流程（下載需要能連 commons.wikimedia.org／archive.org 的機器，例如 pod 或 trinity；這個雲端環境連不到）：
+
+```bash
+python scripts/build_public_domain_manifest.py search --source commons --query "nature" --limit 200 --out data/pd/candidates.jsonl
+python scripts/build_public_domain_manifest.py search --source ia --limit 200 --out data/pd/candidates.jsonl --append
+python scripts/build_public_domain_manifest.py download --candidates data/pd/candidates.jsonl --media data/pd/media --manifest data/pd/manifest.jsonl
+python scripts/encode_av_latents.py --manifest data/pd/manifest.jsonl --out data/pd/av --model ti2v-5b --codec dac_44k   # GPU
+python scripts/encode_texts.py ...  # 文字 cache，參數同 P1b
+python scripts/train_theama_magi.py --config configs/theama_magi_xs.yaml --av-cache data/pd/av --text-cache data/pd/text \
+    --public-domain-manifest data/pd/manifest.jsonl --dtype bf16 --steps 2000 --out runs/magi_xs_pd
+```
+
+很多 Commons 影片沒有音軌，編碼時會失敗並被跳過；資料量也偏小、多為標清。這條通道是用來驗證管線，不是用來做出好畫質。
+
 ## 1080P 超解析器探針（2026-12-17，A40，約 $0.03）
 
 Pod `cdtdnapzmwh685`（A40 48 GB，已刪除），commit `b3a82f8`，torch 2.8.0.dev／CUDA 12.8。
@@ -161,7 +186,7 @@ Pod `cdtdnapzmwh685`（A40 48 GB，已刪除），commit `b3a82f8`，torch 2.8.0
 ## 下一步（給 Kimi／下個 session）
 
 1. ~~GPU 探針~~：2026-12-10 完成兩次，S 在單張 A40 為 22.6 GiB、2.2 秒/步（見上）。
-2. **真資料小跑**：先讓 training-rights verifier 進 main 並接上 `_real()`，再用既有 P1b cache 跑 XS 2k 步，看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。
+2. **真資料小跑**：CC0／公有領域通道已經可以用（見上），先建約 200 段的清單、在 GPU 上編碼，再跑 XS 2k 步（計費需要 Tony 打字核准）。看 loss 曲線、`moe_max_over_mean` 是否收斂到 1.5 以下、`moe_dead_frac` 是否歸零。其他來源仍要等 training-rights verifier 進 main。
 3. **同步評估**：接 improvement-plan A1 的 Desync 公制，比較 Theama-MAGI 與 Wan+bridge 路線的 AV-sync。
 4. **吞吐**：若補零 batched matmul 仍是瓶頸（專家負載很不平均時補零浪費大），換成 grouped GEMM kernel；attention 可確認 SDPA 有走 flash kernel。
 5. ~~超解析器 GPU 探針~~：2026-12-17 完成（見「1080P 超解析器探針」）。S 尺寸的超解析器與 S 的多參考圖記憶體還沒量。

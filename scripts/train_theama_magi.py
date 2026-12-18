@@ -11,7 +11,9 @@ Success prints THEAMA_MAGI_SMOKE_OK.
 
 Real joint-cache training (``--av-cache`` / ``--text-cache``) is BLOCKED
 until the training-rights verifier lands on main; the CLI refuses before any
-cache read or model init.
+cache read or model init. Single exception (Tony, 2026-12-18): caches built
+from a CC0/public-domain manifest, passed as ``--public-domain-manifest``
+(scripts/build_public_domain_manifest.py), re-verified before training.
 
 The smoke also covers reference-image conditioning and the latent
 spatiotemporal upscaler (configs/theama_magi_upscaler_xs.yaml).
@@ -210,19 +212,66 @@ def _synthetic(args) -> int:
 REAL_TRAINING_BLOCKED = (
     "real-cache training is blocked: the training-rights verifier (independent "
     "approval, per-asset hash/purpose binding, immutable cache check) is not on "
-    "main yet. Use --smoke or --synthetic for CPU/GPU checks. Wire the verifier "
-    "into _real() before lifting this block (see docs/theama-magi.md)."
+    "main yet. Use --smoke or --synthetic for CPU/GPU checks. The only exception "
+    "is the CC0/public-domain lane: pass --public-domain-manifest built by "
+    "scripts/build_public_domain_manifest.py (see docs/theama-magi.md)."
 )
 
 
 def _real(args) -> int:
-    """Real joint-cache training. Blocked, before any cache read or model init.
+    """Real joint-cache training: ONLY through the CC0/public-domain lane.
 
-    An integrity-only gate (approval file + SHA-256) was tried and rejected in
-    PR #18 review: it accepted empty, non-JSON, denying or unbound approvals.
-    Until the full training-rights verifier lands, this path refuses outright.
+    Tony's decision (2026-12-18): until the full training-rights verifier
+    lands on main, real data may be used only when every encoded cache row
+    points at a file in a ``public-domain-v1`` manifest whose licence evidence
+    and SHA-1 re-verify here. Without ``--public-domain-manifest`` this path
+    refuses before any cache read or model init, as before.
     """
-    raise SystemExit(REAL_TRAINING_BLOCKED)
+    if not args.public_domain_manifest:
+        raise SystemExit(REAL_TRAINING_BLOCKED)
+    from theama.data.public_domain import (
+        PublicDomainError,
+        verify_cache_bound_to_manifest,
+        verify_public_domain_manifest,
+    )
+
+    if not (args.av_cache and args.text_cache):
+        raise SystemExit("--av-cache and --text-cache are required with --public-domain-manifest")
+    if args.manifest and Path(args.manifest).resolve() != Path(args.public_domain_manifest).resolve():
+        raise SystemExit("--manifest must be the same file as --public-domain-manifest")
+    try:
+        report = verify_public_domain_manifest(args.public_domain_manifest)
+        bound = verify_cache_bound_to_manifest(args.av_cache, report)
+    except PublicDomainError as e:
+        raise SystemExit(f"public-domain lane refused: {e}") from e
+
+    from theama.data.joint_latent_loader import (
+        build_joint_latent_dataloader,
+        load_joint_latent_records,
+        manifest_texts,
+    )
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    audit = {**report.summary(), "av_cache": str(args.av_cache), "bound_rows": bound}
+    (out / "rights_audit.json").write_text(json.dumps(audit, indent=2))
+    print(f"public-domain lane: {json.dumps(audit)}", flush=True)
+    records = load_joint_latent_records(
+        args.av_cache, args.text_cache, texts=manifest_texts(args.public_domain_manifest)
+    )
+    if not len(records):
+        raise SystemExit(f"joint cache has no usable samples (dropped: {records.dropped})")
+    print(f"joint cache: {len(records)} samples (dropped: {records.dropped})", flush=True)
+    _, trainer = _build(args)
+    loader = build_joint_latent_dataloader(
+        records, batch_size=args.batch_size, num_workers=args.num_workers
+    )
+    summary = train_loop(trainer, loader, out_dir=out, steps=args.steps,
+                         log_every=args.log_every, save_every=args.save_every, resume=args.resume)
+    summary["rights"] = audit
+    print(json.dumps(summary, indent=2))
+    print("THEAMA_MAGI_PD_TRAIN_OK")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -236,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--av-cache")
     ap.add_argument("--text-cache")
     ap.add_argument("--manifest", default=None)
+    ap.add_argument("--public-domain-manifest", default=None,
+                    help="CC0/public-domain manifest (rights lane public-domain-v1); the only "
+                         "way real caches are accepted until the full verifier is on main")
     ap.add_argument("--steps", type=int, default=1000)
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--num-workers", type=int, default=0)
