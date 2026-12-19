@@ -1,6 +1,6 @@
 # Theama — Current status and next steps (handoff)
 
-Last updated: 2026-12-07. This file is the single entry point for any agent
+Last updated: 2026-12-10. This file is the single entry point for any agent
 (Claude, Kimi or others) continuing the work. Read it together with
 `CLAUDE.md` (RunPod M2 runbook and license boundaries),
 `docs/model-roadmap.md` and `docs/training-plan.md`.
@@ -16,9 +16,11 @@ Last updated: 2026-12-07. This file is the single entry point for any agent
 | M4 distribution layer | **HLS fMP4/CMAF packager** (`package_hls.py`: 2160p AV1 → 1080p HEVC Safari fallback → 720p/480p H.264 ladder, per-rung ffprobe gates) + **DASH manifest.mpd over the same segments** (`package_dash.py`, zero re-encode); HDR10/HLG 10-bit HEVC/AV1 mux landed | n/a (CPU-verified packaging) |
 | M6 avatar real-time | IdentityBank / IdentityEncoder / AudioDrive / StreamConfig skeleton contract CPU tests (register-swap identity roundtrip / output shape+dtype / token count follows the video frame grid / stream session deque wiring from config; M6b/M6c channels pinned to their documented NotImplementedError) | — |
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
+| Theama-MAGI in-house model (research track, 2026-12-10) | single-stream text/video/audio MoE DiT following the MAGI-2 blog design: multi-head MoE with aux-loss-free balancing, per-modality QK-norm, shared A/V timeline RoPE, per-token flow time (T2VA/I2VA/V2A/A2V in one model), Muon+AdamW optimizer, trainer + CLI on the existing P1b latent caches (real-cache training is blocked until the training-rights verifier lands on main); XS (0.24B) / S (1.8B total, 0.29B active) configs; 2026-12-17: MAGI-2 full-release additions (up to 20 reference images, latent spatiotemporal upscaler `configs/theama_magi_upscaler_xs.yaml`), CPU only; see `docs/theama-magi.md` | **A40 synthetic probe 2026-12-10** (pod `0pl4lkc66j8jtq`, deleted, ~$0.12): S config fits (peak 41.64 GiB) but 32 s/step; after MoE vectorisation + grad checkpointing the re-probe (pod `mvu4ampgf1i8qz`, deleted, ~$0.03) gives **22.60 GiB, 2.20 s/step** with identical loss; without checkpointing it OOMs |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-12-07 the CPU suite stands at **739 passed, 1 skipped** (manifest
+As of 2026-12-17 the CPU suite stands at **794 passed, 1 skipped** (8 more for MAGI-2 full-release references/upscaler; 786 on 2026-12-10 with 37 new in
+`tests/test_theama_magi.py`; 749 before them on 2026-12-09; 739 on 2026-12-07 after manifest
 annotation + review/calibration, `tests/test_m2_annotate.py`,
 `tests/test_m2_annotation_review.py`; the skip is the browser test when
 Python Playwright is absent; 718 on 2026-12-06 after the Seedance-lesson P0
@@ -370,6 +372,31 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    page. Then an agent runs build → annotate → review sheet → (Tony labels)
    → calibrate → re-annotate, all CPU.
 5. Pick a stable-torch RunPod image and record it in `CLAUDE.md`.
+6. **Theama-MAGI in-house model (research track, `docs/theama-magi.md`)**:
+   synthetic probes ran 2026-12-10: 41.64 GiB / 32 s/step before the MoE
+   vectorisation, 22.60 GiB / 2.20 s/step after (grad checkpointing required).
+   Earlier plan, kept for reference: run the synthetic memory/throughput probe of the S config on
+   one A40 (`scripts/train_theama_magi.py --config configs/theama_magi_s.yaml
+   --synthetic --dtype bf16 --steps 20 --out runs/magi_s_probe`; record
+   `peak_mem_gib` and seconds/step; under $1, **needs Tony's written billing
+   approval**). Then, once the training-rights verifier is on main and wired into the CLI, XS for ~2k steps on the existing P1b caches (watch
+   `moe_max_over_mean` and `moe_dead_frac`). Wan 2.2 stays the product
+   backbone unless Tony decides otherwise after these numbers.
+   2026-12-17: reference-image conditioning (`--refs`, up to 20) and the latent
+   spatiotemporal upscaler were added after the MAGI-2 full-release blog;
+   A40 probe 2026-12-17 (pod `cdtdnapzmwh685`, deleted, ~$0.03) of the XS
+   upscaler at 1080P latents (68x120): 5 s full clip trains at 16.84 GiB /
+   ~16.7 s/step, 8-frame crop 6.47 GiB / 2.25 s/step, inference 1.74 s per
+   forward at 10.10 GiB.
+   2026-12-18: Tony chose a CC0/public-domain-only real-data lane
+   (`scripts/build_public_domain_manifest.py`, `src/theama/data/public_domain.py`,
+   `--public-domain-manifest`); every other real source stays blocked until the
+   PR #20 verifier is on main. Next: build ~200-clip manifest + GPU encode + XS run
+   (needs Tony's typed billing approval).
+   2026-12-19 first PD run (A40, ~$0.68, pods deleted): 31 clips verified but
+   only 2 trained (long-file decode OOM, mismatched manifest); pipeline works.
+   Fixed: windowed A/V-aligned decode, offline tokenizer fallback, 429 backoff,
+   stricter IA policy, manifest/cache mismatch refusal. Re-run needs Tony's OK.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
 step.
