@@ -31,6 +31,8 @@ import hashlib
 import html
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -57,6 +59,48 @@ IA_METADATA = "https://archive.org/metadata/"
 
 class PublicDomainError(ValueError):
     """A row/asset failed the public-domain lane checks."""
+
+
+class SourceAPIError(RuntimeError):
+    """The source API refused or errored (rate limit, server error) after retries."""
+
+
+# Internet Archive licences are whatever the uploader typed. Community upload
+# buckets are where the 2026-12-19 run found CC0/PDM-tagged EA game footage
+# and an MTV clip, so they are excluded outright.
+IA_COMMUNITY_COLLECTIONS = frozenset({
+    "opensource_movies", "opensource", "community", "communityvideo", "opensource_media",
+    "test_collection",
+})
+# Heuristic denylist for obviously commercial material mis-tagged as CC0/PD
+# (both sources). A match rejects the asset; it does not prove the rest clean.
+COMMERCIAL_PATTERNS = re.compile(
+    r"\b(mtv|nfl|nba|fifa|madden|ea sports|nintendo|playstation|xbox|ps[345]|gameplay|"
+    r"let'?s play|walkthrough|trailer|official (music )?video|vevo|netflix|hbo|disney|"
+    r"marvel|warner bros|universal pictures|paramount|sony pictures|full episode|"
+    r"episode \d+|season \d+|full movie|dvdrip|bluray|webrip|hdtv|x264)\b",
+    re.IGNORECASE,
+)
+
+
+def commercial_match(*texts: str) -> str | None:
+    for t in texts:
+        m = COMMERCIAL_PATTERNS.search(t or "")
+        if m:
+            return m.group(0)
+    return None
+
+
+def ia_policy_reject(collections: list[str], title: str, credit: str = "",
+                     subjects: str = "") -> str | None:
+    cols = {str(c).lower() for c in collections}
+    if not cols:
+        return "ia_no_collection"
+    if cols & IA_COMMUNITY_COLLECTIONS or any(c.startswith("fav-") for c in cols):
+        return "ia_community_upload"
+    if commercial_match(title, credit, subjects):
+        return "looks_commercial"
+    return None
 
 
 @dataclass
@@ -148,6 +192,8 @@ def parse_commons_page(page: dict) -> tuple[PDAsset | None, str]:
     if not re.fullmatch(r"[0-9a-f]{40}", sha1):
         return None, "no_sha1"
     title = str(page.get("title", "")).removeprefix("File:")
+    if commercial_match(title, _meta(ext, "ObjectName"), _meta(ext, "Artist")):
+        return None, "looks_commercial"
     return PDAsset(
         asset_id=f"commons:{page.get('pageid', title)}",
         source="wikimedia-commons",
@@ -188,6 +234,13 @@ def parse_ia_item(meta: dict) -> tuple[PDAsset | None, str]:
     def _first(v):
         return str(v[0] if isinstance(v, list) and v else v or "")
 
+    cols = md.get("collection") or []
+    cols = [str(c) for c in (cols if isinstance(cols, list) else [cols])]
+    subjects = md.get("subject") or ""
+    subjects = " ".join(subjects) if isinstance(subjects, list) else str(subjects)
+    why = ia_policy_reject(cols, _first(md.get("title")), _first(md.get("creator")), subjects)
+    if why:
+        return None, why
     name = str(f["name"])
     return PDAsset(
         asset_id=f"ia:{ident}/{name}",
@@ -202,23 +255,72 @@ def parse_ia_item(meta: dict) -> tuple[PDAsset | None, str]:
         credit=_strip_html(_first(md.get("creator"))),
         description=_strip_html(_first(md.get("description")))[:2000],
         mime=str(f.get("format", "")),
+        extra={"collections": cols},
     ), "ok"
 
 
 # ---- network (injectable for tests) -------------------------------------------
 
 
+RETRY_STATUS = (429, 500, 502, 503, 504)
+
+
+class _MediaWikiRetry(Exception):
+    pass
+
+
+def _retry_delay(attempt: int, retry_after: str | None, base: float) -> float:
+    try:
+        if retry_after is not None:
+            return min(120.0, max(0.0, float(retry_after)))
+    except ValueError:
+        pass
+    return min(120.0, base * (2 ** attempt))
+
+
+def with_retries(fn: Callable[[], object], *, tries: int = 6, base: float = 2.0,
+                 sleep: Callable[[float], None] = time.sleep):
+    """Run ``fn``; back off on HTTP 429/5xx and MediaWiki ratelimit/maxlag errors."""
+    for attempt in range(tries):
+        try:
+            return fn()
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY_STATUS or attempt == tries - 1:
+                raise SourceAPIError(f"HTTP {e.code} after {attempt + 1} tries: {e.url}") from e
+            ra = e.headers.get("Retry-After") if e.headers else None
+            sleep(_retry_delay(attempt, ra, base))
+        except _MediaWikiRetry as e:
+            if attempt == tries - 1:
+                raise SourceAPIError(f"API error {e} after {tries} tries") from e
+            sleep(_retry_delay(attempt, None, base))
+    raise AssertionError("unreachable")
+
+
+def check_api_payload(data: dict) -> dict:
+    """Raise on a MediaWiki ``error`` payload (HTTP 200 with an error body)."""
+    err = data.get("error") if isinstance(data, dict) else None
+    if err:
+        code = str(err.get("code", "")) if isinstance(err, dict) else str(err)
+        if code in ("ratelimited", "maxlag", "readonly"):
+            raise _MediaWikiRetry(code)
+        raise SourceAPIError(f"API error: {code}")
+    return data
+
+
 def http_get_json(url: str, timeout: float = 60.0) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    def once():
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return check_api_payload(json.loads(resp.read().decode("utf-8")))
+
+    return with_retries(once)
 
 
 def commons_search_url(query: str, limit: int = 50, cont: dict | None = None) -> str:
     params = {
         "action": "query", "format": "json", "generator": "search",
         "gsrsearch": f"filetype:video {query}".strip(), "gsrnamespace": 6,
-        "gsrlimit": min(limit, 50), "prop": "imageinfo",
+        "gsrlimit": min(limit, 50), "prop": "imageinfo", "maxlag": 5,
         "iiprop": "url|size|mime|sha1|extmetadata",
         "iiextmetadatafilter": "License|LicenseShortName|LicenseUrl|Restrictions|NonFree|"
                                "Artist|Credit|ImageDescription|ObjectName",
@@ -259,7 +361,12 @@ def search_ia(query: str, limit: int, get_json: Callable[[str], dict] = http_get
             return
         for doc in docs:
             ident = doc.get("identifier")
-            asset, reason = parse_ia_item(get_json(IA_METADATA + urllib.parse.quote(ident)))
+            try:
+                meta = get_json(IA_METADATA + urllib.parse.quote(ident))
+            except SourceAPIError as e:
+                yield None, f"metadata_error:{str(e)[:40]}", ident
+                continue
+            asset, reason = parse_ia_item(meta)
             yield asset, reason, ident
             accepted += asset is not None
             if accepted >= limit:
@@ -284,7 +391,8 @@ def _default_opener(url: str):
     )
 
 
-def download_asset(asset: PDAsset, out_dir: str | Path, opener=_default_opener) -> Path:
+def download_asset(asset: PDAsset, out_dir: str | Path, opener=_default_opener,
+                   sleep: Callable[[float], None] = time.sleep) -> Path:
     """Download and verify size + SHA-1 against the source's own metadata."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -293,13 +401,18 @@ def download_asset(asset: PDAsset, out_dir: str | Path, opener=_default_opener) 
     if dest.exists() and sha1_file(dest) == asset.sha1:
         return dest
     tmp = dest.with_suffix(dest.suffix + ".part")
-    h = hashlib.sha1()
-    size = 0
-    with opener(asset.file_url) as resp, open(tmp, "wb") as fh:
-        for block in iter(lambda: resp.read(1 << 20), b""):
-            h.update(block)
-            size += len(block)
-            fh.write(block)
+
+    def fetch():
+        h = hashlib.sha1()
+        size = 0
+        with opener(asset.file_url) as resp, open(tmp, "wb") as fh:
+            for block in iter(lambda: resp.read(1 << 20), b""):
+                h.update(block)
+                size += len(block)
+                fh.write(block)
+        return h, size
+
+    h, size = with_retries(fetch, sleep=sleep)
     if h.hexdigest() != asset.sha1 or (asset.size and size != asset.size):
         tmp.unlink(missing_ok=True)
         raise PublicDomainError(f"hash/size mismatch for {asset.asset_id}")
@@ -322,6 +435,7 @@ def manifest_row(asset: PDAsset, path: Path, base_dir: Path) -> dict:
         "license_evidence": asset.license_evidence, "sha1": asset.sha1,
         "asset_id": asset.asset_id, "page_url": asset.page_url, "file_url": asset.file_url,
         "credit": asset.credit, "title": asset.title,
+        **({"collections": asset.extra["collections"]} if "collections" in asset.extra else {}),
     }
 
 
@@ -387,6 +501,16 @@ def verify_public_domain_manifest(manifest_path: str | Path) -> PDVerifyReport:
             bad(f"license {lic!r} not allowed")
         if license_from_evidence(src, row.get("license_evidence", "")) != lic:
             bad("licence evidence does not support the stated licence")
+        if src == "internet-archive":
+            cols = row.get("collections")
+            if not isinstance(cols, list):
+                bad("internet-archive row without collections (rebuild the manifest)")
+            why = ia_policy_reject(cols, row.get("title", ""), row.get("credit", ""))
+            if why:
+                bad(f"internet-archive policy: {why}")
+        hit = commercial_match(row.get("title", ""), row.get("caption", ""))
+        if hit:
+            bad(f"looks commercial ({hit!r})")
         sha1 = str(row.get("sha1", "")).lower()
         if not re.fullmatch(r"[0-9a-f]{40}", sha1):
             bad("missing sha1")

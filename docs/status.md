@@ -393,6 +393,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    `--public-domain-manifest`); every other real source stays blocked until the
    PR #20 verifier is on main. Next: build ~200-clip manifest + GPU encode + XS run
    (needs Tony's typed billing approval).
+   2026-12-19 first PD run (A40, ~$0.68, pods deleted): 31 clips verified but
+   only 2 trained (long-file decode OOM, mismatched manifest); pipeline works.
+   Fixed: windowed A/V-aligned decode, offline tokenizer fallback, 429 backoff,
+   stricter IA policy, manifest/cache mismatch refusal. Re-run needs Tony's OK.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
 step.

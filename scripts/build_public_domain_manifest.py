@@ -70,7 +70,7 @@ def _download(args) -> int:
             continue
         try:
             path = pd.download_asset(asset, args.media)
-        except (OSError, ValueError) as e:  # keep going; report every failure
+        except (OSError, ValueError, pd.SourceAPIError) as e:  # keep going; report all
             failed[asset.asset_id] = f"{type(e).__name__}: {e}"
             continue
         rows.append(pd.manifest_row(asset, path.resolve(), base.resolve()))

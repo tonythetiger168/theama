@@ -157,6 +157,22 @@ python scripts/train_theama_magi.py --config configs/theama_magi_xs.yaml --av-ca
     --public-domain-manifest data/pd/manifest.jsonl --dtype bf16 --steps 2000 --out runs/magi_xs_pd
 ```
 
+### 第一次實跑（2026-12-19，A40 ×2，約 $0.68，pod `evj2m3kmla1m7l`／`be8q7hij42hcqd` 皆已刪除）
+
+- 候選 185 段，下載 31 段，全部通過授權和 hash 驗證（CC0 14、PDM 17；Commons 2、IA 29）。
+- 實際只訓練到 2 段：22 段太長（解碼會整部讀進記憶體，第一台 pod 因此 OOM），1 段沒有音軌，另外 6 段是因為編碼和訓練用了不同的清單（列是按位置對齊的）。
+- XS 2,000 步：每步 0.66 秒、6.53 GiB，loss 1.62 → 0.89。只有 2 段，等於背答案，只能證明管線跑得通。
+- IA 有兩段明顯標錯授權（EA 的 Madden NFL 遊戲畫面、MTV 節目），都沒被訓練到。
+- 結果存在 trinity 的 `theama\results\runpod\magi-xs-pd\`。checkpoint 和片段留在 volume 上（`/workspace/runs/magi_xs_pd`、`/workspace/pd_data`）。
+
+### 之後的修正（Tony 選「先修程式，再用更多片段重跑」）
+
+- `decode_video`／`decode_audio` 加了 `start`，搭配 `clip_window()` 只解碼置中的那幾秒，記憶體有上限。同時修掉一個舊 bug：以前長片的影像取中段、音訊取開頭，A/V 對不上。
+- `encode_texts.py`：離線模式下 AutoTokenizer 失敗時，改用 `T5TokenizerFast`。
+- 遇到 HTTP 429／5xx 和 MediaWiki `ratelimited`／`maxlag` 會退避重試（有 Retry-After 就照它的秒數）。重試用完後直接報錯，不會再把錯誤當成「0 筆結果」。401／403 不重試。
+- IA 收緊：排除社群上傳區（`opensource_movies` 等，上傳者自填授權）和沒有 collection 的項目。標題、作者、主題命中商業關鍵字（MTV、NFL、遊戲、預告片、影集集數等）的，兩個來源都排除。這是啟發式規則，只能擋掉明顯的錯誤。verify 也會重新檢查這些條件。
+- 訓練端：如果 cache 和 `--public-domain-manifest` 的字幕對不上，就直接拒絕，避免只訓練到一小部分。
+
 很多 Commons 影片沒有音軌，編碼時會失敗並被跳過；資料量也偏小、多為標清。這條通道是用來驗證管線，不是用來做出好畫質。
 
 ## 1080P 超解析器探針（2026-12-17，A40，約 $0.03）

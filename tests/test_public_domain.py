@@ -70,10 +70,11 @@ def test_commons_rejects(kw, reason):
     assert a is None and why == reason
 
 
-def _ia_meta(lic="http://creativecommons.org/publicdomain/mark/1.0/"):
+def _ia_meta(lic="http://creativecommons.org/publicdomain/mark/1.0/", collection=("prelinger",)):
+    collection = list(collection)
     return {
         "metadata": {"identifier": "old_film", "title": "Old film", "licenseurl": lic,
-                     "creator": ["Studio"]},
+                     "creator": ["Studio"], "collection": collection},
         "files": [
             {"name": "old film.mp4", "size": "300", "sha1": _sha1(b"a")},
             {"name": "old film.ogv", "size": "100", "sha1": _sha1(b"b")},
@@ -274,3 +275,103 @@ def test_builder_cli_verify(tmp_path, capsys):
     rows[0]["license_evidence"] = "{}"
     pd.write_jsonl(rows, m)
     assert mod.main(["verify", "--manifest", str(m)]) == 2
+
+
+# ---- 2026-12-19 fixes: IA policy, commercial denylist, retries, subset guard --------
+
+
+@pytest.mark.parametrize("collection,reason", [
+    (["opensource_movies"], "ia_community_upload"),
+    (["fav-someone", "prelinger"], "ia_community_upload"),
+    ([], "ia_no_collection"),
+])
+def test_ia_community_uploads_rejected(collection, reason):
+    assert pd.parse_ia_item(_ia_meta(collection=collection)) == (None, reason)
+
+
+def test_commercial_titles_rejected_on_both_sources():
+    meta = _ia_meta()
+    meta["metadata"]["title"] = "Madden NFL 16 Carolina Panthers"
+    assert pd.parse_ia_item(meta) == (None, "looks_commercial")
+    page = _commons_page()
+    page["title"] = "File:Z i Bez Maseczki [MTV].webm"
+    assert pd.parse_commons_page(page) == (None, "looks_commercial")
+    assert pd.commercial_match("Karelian nature, spring") is None
+
+
+def test_ia_row_without_collections_fails_verify(tmp_path):
+    asset, _ = pd.parse_ia_item(_ia_meta())
+    data = b"b"  # sha1 of the chosen .ogv in _ia_meta
+    asset.size = len(data)
+    path = pd.download_asset(asset, tmp_path / "media", opener=lambda u: _Resp(data))
+    row = pd.manifest_row(asset, path.resolve(), tmp_path.resolve())
+    assert row["collections"] == ["prelinger"]
+    m = tmp_path / "m.jsonl"
+    pd.write_jsonl([row], m)
+    assert pd.verify_public_domain_manifest(m).sources == {"internet-archive": 1}
+    del row["collections"]
+    pd.write_jsonl([row], m)
+    with pytest.raises(pd.PublicDomainError, match="collections"):
+        pd.verify_public_domain_manifest(m)
+
+
+def _http_error(code, retry_after=None):
+    import urllib.error
+    from email.message import Message
+
+    h = Message()
+    if retry_after is not None:
+        h["Retry-After"] = str(retry_after)
+    return urllib.error.HTTPError("https://x", code, "err", h, None)
+
+
+def test_download_backs_off_on_429_then_succeeds(tmp_path):
+    asset, _ = pd.parse_commons_page(_commons_page(data=b"good"))
+    calls, sleeps = [], []
+
+    def opener(url):
+        calls.append(url)
+        if len(calls) < 3:
+            raise _http_error(429, retry_after=7 if len(calls) == 1 else None)
+        return _Resp(b"good")
+
+    p = pd.download_asset(asset, tmp_path, opener=opener, sleep=sleeps.append)
+    assert pd.sha1_file(p) == asset.sha1
+    assert sleeps == [7.0, 4.0]  # Retry-After honoured, then exponential
+
+
+def test_download_does_not_retry_forbidden(tmp_path):
+    asset, _ = pd.parse_commons_page(_commons_page(data=b"good"))
+    sleeps = []
+
+    def opener(url):
+        raise _http_error(403)
+
+    with pytest.raises(pd.SourceAPIError, match="403"):
+        pd.download_asset(asset, tmp_path, opener=opener, sleep=sleeps.append)
+    assert sleeps == []
+
+
+def test_mediawiki_ratelimit_payload_is_retried_not_empty():
+    payloads = [{"error": {"code": "ratelimited"}}, {"query": {"pages": {}}}]
+    sleeps = []
+    out = pd.with_retries(lambda: pd.check_api_payload(payloads.pop(0)), sleep=sleeps.append)
+    assert out == {"query": {"pages": {}}} and len(sleeps) == 1
+    with pytest.raises(pd.SourceAPIError, match="badvalue"):
+        pd.check_api_payload({"error": {"code": "badvalue"}})
+
+
+def test_trainer_refuses_manifest_that_does_not_match_caches(tmp_path, monkeypatch):
+    mod = _cli()
+    import theama.data.joint_latent_loader as jl
+
+    def fake_load(av, text, texts=None):
+        return jl.JointLatentJoin(records=[{"index": 0}], dropped={"manifest_caption_mismatch": 6})
+
+    monkeypatch.setattr(jl, "load_joint_latent_records", fake_load)
+    monkeypatch.setattr(mod, "_build", lambda a: (_ for _ in ()).throw(AssertionError("built")))
+    m, rows = _build_manifest(tmp_path)
+    cache = _cache(tmp_path, [tmp_path / r["video"] for r in rows])
+    with pytest.raises(SystemExit, match="exact manifest"):
+        mod.main(["--out", str(tmp_path / "r"), "--av-cache", str(cache), "--text-cache", "t",
+                  "--public-domain-manifest", str(m)])

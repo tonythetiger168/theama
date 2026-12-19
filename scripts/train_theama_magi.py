@@ -259,6 +259,14 @@ def _real(args) -> int:
     records = load_joint_latent_records(
         args.av_cache, args.text_cache, texts=manifest_texts(args.public_domain_manifest)
     )
+    if records.dropped.get("manifest_caption_mismatch"):
+        # Rows are joined by position: a different manifest than the one the
+        # caches were encoded from silently trains on the wrong subset.
+        raise SystemExit(
+            f"{records.dropped['manifest_caption_mismatch']} cache rows do not match "
+            "--public-domain-manifest captions: pass the exact manifest the caches were "
+            "encoded from"
+        )
     if not len(records):
         raise SystemExit(f"joint cache has no usable samples (dropped: {records.dropped})")
     print(f"joint cache: {len(records)} samples (dropped: {records.dropped})", flush=True)
