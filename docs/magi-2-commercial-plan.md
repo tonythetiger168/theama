@@ -1,0 +1,136 @@
+# MAGI-2 商用第二主幹計畫＋開源影音模型商用授權比較（2026-12-20）
+
+請求：Tony（2026-12-20，語音）「再做一個商用主幹，用 MAGI-2 的開源來商用」，
+以及「還有什麼可以拿來商用的開源影音 model？」。
+
+本文件為**文件層研究**：未下載權重、未開 pod、未花 GPU 費用。所有 GPU 步驟
+都需要 Tony 在 thread 內另外打字核准費用後才會執行。
+
+前情：`docs/magi-2-evaluation.md`（PR #8，2026-11-28）結論是「不換底座、只當讀碼
+參考」；`docs/theama-magi.md`（PR #18）是 clean-room 自研研究線。本文件改回答
+「直接拿 MAGI-2 開源權重做**商用**」這個新問題，Wan 2.2 主幹不變。
+
+## 一句話結論
+
+**可以合法商用，但只有 114B Preview 能用，而且不是「全棧 Apache」。**
+Transformer、文字編碼器、影片 VAE 都是 Apache-2.0；唯一卡點是音訊 VAE 來自
+Stable Audio Open 1.0（Stability AI Community License：年營收 < 100 萬美元免費
+商用但需註冊，超過要買 Enterprise）。480B 旗艦到今天仍無權重、無授權，**不能
+商用、輸出也不能進訓練**。建議分三階段：先花約 $70 做推論試跑比品質，再決定要
+不要花 $350–850 做 LoRA 試訓，不建議全參微調。
+
+## 1. MAGI-2 現況重新查核（2026-12-20）
+
+| 項目 | MAGI-2 Preview | MAGI-2 旗艦 |
+|---|---|---|
+| 權重 | **已開放**，HF `sand-ai/MAGI-2-preview`，約 307 GB，檔案 4 個月未更新 | **仍未開放**（11-24 發表時說「soon」，至今無日期） |
+| 授權 | Apache-2.0（model card 與 GitHub LICENSE） | **未公布**；只有 hosted API（Higgsfield、magi-2.run 等） |
+| 規模 | 114B MoE、約 6B active/token；preview 228 GB＋refiner 14 GB | 約 480B／28B active |
+| 輸出 | 固定 10 秒、preview 512x896 → refiner 1080p，100＋5 步 | 4–30 秒、1080p |
+| 訓練碼 | **無**（repo 自述 inference code）；蒸餾版 checkpoint 仍「Coming soon」 | 無 |
+| 品質 | AA 榜中段（T2V #22／I2V #30，11 月快照） | AA I2V with audio #1 |
+
+Preview 內含元件與授權（逐一核對）：
+
+| 元件 | 來源 | 授權 | 商用 |
+|---|---|---|---|
+| Transformer（preview＋refiner） | Sand.ai | Apache-2.0 | ✅ 附 LICENSE／NOTICE |
+| Text encoder | Qwen3.5-27B | Apache-2.0 | ✅ |
+| Video VAE | Wan2.2-TI2V-5B VAE | Apache-2.0 | ✅（與 Theama 主幹同一 latent 空間） |
+| Audio VAE | Stable Audio Open 1.0 | **Stability AI Community License** | ⚠️ 年營收 < $1M 免費、需向 Stability 註冊；≥ $1M 需 Enterprise；違約可撤銷 |
+| turbo_vae（蒸餾 VAE decoder） | Sand.ai | 隨 repo（Apache-2.0） | ✅；訓練來源未說明，列觀察 |
+
+社群工程（Apache-2.0 衍生，非官方）：`colinb83/MAGI-2-preview-NVFP4` 與
+`Colnb83/MAGI-2-preview-lowmem`，可在 1 張 96 GB（RTX PRO 6000）或 2 張 96 GB
+上推論；作者實測 2×96 GB FP8 約 32 分（540p）／42 分（1080p）一支，NVFP4 有可見
+量化誤差且無正式品質評測。僅供降本參考，商用前需自己跑品質比對。
+
+## 2. 商用路線選項
+
+### A. 直接服務 Preview（不訓練）
+
+- 做法：官方推論碼 + 8×Hopper（H100/H200）或社群 FP8 版 2×RTX PRO 6000。
+- RunPod 今日報價（secure）：H100 SXM $4.39/卡時 → 8 卡約 $35/時；H200 $5.29 →
+  8 卡約 $42/時；RTX PRO 6000 $2.69 → 2 卡約 $5.4/時。
+- 每支 10 秒成本粗估：2×PRO 6000 FP8 約 42 分 → **約 $3.8/支**；8×H100 的每支
+  秒數官方沒公布，**須試跑實測**（估 $3–6/支，未驗證）。對照：Wan 2.2 TI2V-5B
+  單張 4090/A40 等級即可，便宜一個數量級。
+- 優點：最快能上線、有原生音訊、與我們共用 Wan2.2 VAE。
+- 缺點：品質在榜中段、固定 10 秒、每支成本高。
+
+### B. LoRA／部分微調（推薦作為第二階段）
+
+- 沒有官方訓練碼，要自己寫：凍結 MoE experts，只對 attention／dense 層與
+  router 外的投影掛 LoRA（社群 ComfyUI LoRA loader 也只套 non-expert 權重）。
+  可沿用 PR #18 已寫好的 Muon、vectorised MoE、grad checkpoint 經驗。
+- 算力：bf16 權重 228 GB，8×H100（640 GB）用 FSDP/expert parallel 才放得下權重
+  ＋activation。試訓 10–20 小時 ≈ **$350–850**；正式 LoRA 依資料量另估。
+- 資料：只能用已核驗授權的資料（目前僅 CC0／公有領域 lane，其餘等 PR #20
+  verifier 合併）。**不得**用 480B 旗艦、MiniMax H3、LTX-2.x 等輸出。
+
+### C. 全參微調／續訓
+
+- 多節點 H100、數千 GPU 小時，至少上萬美元，且無訓練碼與 router 負載平衡設定。
+  **不建議**，除非 A/B 證明值得且有外部資金。
+
+### D. 等 480B 旗艦
+
+- 只有在 Sand.ai 以 Apache／MIT 釋出權重時才重評；在那之前不碰權重、輸出不進
+  訓練集。持續列 watchlist。
+
+## 3. 建議路線圖
+
+| 階段 | 內容 | GPU 費用 | 需要 Tony 做的事 |
+|---|---|---|---|
+| 0（CPU） | 讀官方推論碼；寫 RunPod 推論腳本（自刪 pod、結果回傳 trinity）；把 Wan 2.2 的 50 支 M1 prompt 轉成 MAGI-2 格式；決定 Stable Audio Community License 註冊 | $0 | 決定是否向 Stability 註冊 |
+| 1 推論試跑 | 8×H100 約 2 小時：下載 307 GB 到 network volume、跑 10–20 支，量每支秒數／峰值記憶體，和 Wan 2.2 同 prompt 盲比 | 約 $70 ＋ volume 約 $30/月 | 在 thread 打字核准 |
+| 2 LoRA 試訓 | 寫 LoRA 訓練碼（CPU 先測）→ 8×H100 10–20 小時，CC0 資料 | 約 $350–850 | 在 thread 打字核准 |
+| 3 商用決策 | 依品質／每支成本決定：上線 A、繼續 B、或只留 Wan 2.2 | 依決定 | 決定 |
+
+## 4. 授權風險清單
+
+1. **Stable Audio Open VAE（最大風險）**：Community License 非開源授權；年營收
+   ≥ $1M 須買 Enterprise、商用須註冊、違約可被撤銷。替代方案是把音訊路徑換成
+   DAC（MIT）或自訓 audio VAE，但 transformer 是在 SAO latent 上訓練的，換掉等於
+   重訓音訊輸入／輸出層，屬於階段 2 之後的工作。
+2. **Apache-2.0 義務**：再散布權重或衍生物時附 LICENSE 與 NOTICE、標示修改；
+   Apache-2.0 含專利授權，已釋出的 Preview 授權不可撤回，Sand.ai 只能改未來版本。
+3. **480B 旗艦**：無授權，不碰權重、輸出不進訓練、不做蒸餾教師。
+4. **訓練資料**：沿用專案紅線，真資料只走已核驗授權 lane。
+5. **品質／商譽**：Preview 在 AA 榜中段，商用前需人工審片與安全過濾（沿用
+   PR #21 的 nsfw／minor_present 兩道過濾）。
+
+## 5. 其他可商用的開源影音模型（授權以 2026-12-20 查核為準）
+
+| 模型 | 規模 | 音訊 | 授權 | 商用判斷 |
+|---|---|---|---|---|
+| **Wan 2.2** A14B／TI2V-5B（Alibaba） | 27B MoE／5B | 無（我們自加 DAC＋bridge） | Apache-2.0 | ✅ **現行主幹**，全棧乾淨 |
+| **MAGI-2 Preview**（Sand.ai） | 114B MoE | 有 | Apache-2.0（音訊 VAE 例外，見上） | 🟡 有條件可商用 |
+| **MAGI-1**（Sand.ai） | 24B／4.5B | 無 | Apache-2.0 | ✅ 自回歸長影片參考 |
+| **LongCat-Video**（Meituan） | 13.6B | 無 | MIT | ✅ 長影片 |
+| **LongCat-Video-Avatar 1.6** | 基於 13.6B | 吃音訊輸入（對嘴），不生音訊 | MIT | ✅ avatar |
+| **LingBot-Video**（Robbyant） | 30B-A3B MoE／1.3B | 無 | Apache-2.0 | ✅ embodied 向 |
+| **Mochi 1**（Genmo） | 10B | 無 | Apache-2.0 | ✅ 品質已落後 |
+| **CogVideoX 2B** | 2B | 無 | Apache-2.0 | ✅（5B 版為 CogVideoX License，需另核） |
+| **Kandinsky 6.0 Video**（Kandinsky Lab） | 29B Pro／3B Lite | 有（44 kHz） | 本體 MIT | 🟡 本體乾淨，但基礎生成器用 **Hunyuan VAE**（Tencent Community License，排除歐盟／英國／南韓）、音訊用 **MMAudio autoencoder**（MMAudio 權重標 CC-BY-NC-4.0，需逐字核對 VAE 部分）；商用前要先核清或替換 |
+| LTX-2.x／2.5（Lightricks） | 22B | 有 | LTX-2 Community License | ⚠️ 年營收 < $1,000 萬美元免費；**禁止為商用訓練競爭模型**，與 Theama 定位衝突 → 不用 |
+| MiniMax H3 | 33B | 有 | H3 Community License | ❌ 排除美／歐／英／韓、$20M 上限、禁止用輸出改進他模型 → 專案紅線 |
+| HunyuanVideo 1.5（Tencent） | 8.3B | 無 | Tencent Community License | ❌ 排除歐盟／英國／南韓 |
+| Stable Video Diffusion | — | 無 | Stability Community License | ⚠️ 同 SAO 條件 |
+
+重點：**目前沒有「全棧乾淨授權、又原生生成音訊」的開源模型。** MAGI-2 Preview
+（卡在音訊 VAE）與 Kandinsky 6.0（卡在 Hunyuan VAE／MMAudio）最接近；這正是
+Theama 用 Wan 2.2＋DAC（MIT）自建音訊分支的理由。
+
+## 來源（2026-12-20 讀取）
+
+- https://huggingface.co/sand-ai/MAGI-2-preview 、 https://github.com/SandAI-org/MAGI-2-preview （官方）
+- https://magi-2.run/magi-2-updates （第三方時間線，最後更新 2026-11-29）
+- https://pandaily.com/sand-ai-full-magi-2-video-model-open-weights-planned/ （2026-11-25，旗艦權重「forthcoming」）
+- https://huggingface.co/colinb83/MAGI-2-preview-NVFP4 、 https://github.com/Colnb83/MAGI-2-preview-lowmem （社群）
+- https://huggingface.co/qwen/Qwen3.5-27B 、 https://huggingface.co/stabilityai/stable-audio-open-1.0 、 https://stability.ai/license
+- https://ltx.io/model/license
+- https://arxiv.org/pdf/2610.05608 （Kandinsky 6.0 Video 技術報告）
+- https://huggingface.co/AEmotionStudio/mmaudio-models （MMAudio 權重 CC-BY-NC-4.0 標示，第三方鏡像）
+- https://www.thundercompute.com/blog/best-open-source-ai-video-generation-models （第三方彙整，2026-11-25 更新）
+- RunPod GPU 報價：RunPod API `gpuTypes`（2026-12-20 查詢）
