@@ -61,6 +61,13 @@ class JointRightsContext:
         """Verify every role before decoding any of the captured bytes."""
         import torch
 
+        # Capture the conditioning before invoking any host byte readers.
+        # A reentrant reader must not change which record the grant covers.
+        if type(record) is not dict:
+            raise TrainingRightsError("invalid sample record")
+        record = record.copy()
+        if type(record.get("index")) is not int or record["index"] < 0:
+            raise TrainingRightsError("invalid sample index")
         index = record["index"]
         roles = _REQUIRED + ((_OPTIONAL,) if _OPTIONAL in record else ())
         encoders = dict(self.encoder_ids)

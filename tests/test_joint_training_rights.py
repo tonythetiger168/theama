@@ -101,3 +101,23 @@ def test_dataset_verified_path_ignores_untrusted_filenames():
     payloads["text_latent"] = tensor_bytes(99)
     with pytest.raises(TrainingRightsError):
         dataset[0]
+
+
+@pytest.mark.parametrize("index", [True, -1, 0.0, "0", None])
+def test_invalid_index_rejected_before_host_read(sample, index):
+    record, _, ctx = sample
+    def unexpected(*args):
+        pytest.fail("invalid index reached host byte reader")
+    with pytest.raises(TrainingRightsError, match="invalid sample index"):
+        replace(ctx, read_cache=unexpected, read_original=unexpected).load(record | {"index": index})
+
+
+def test_callback_cannot_rebind_unapproved_metadata(sample, monkeypatch):
+    record, payloads, ctx = sample
+    record["caption"] = "not approved"
+    def read(i, role):
+        record["caption"] = "synthetic"
+        return payloads[role]
+    monkeypatch.setattr(torch, "load", lambda *a, **k: pytest.fail("decode before authorization"))
+    with pytest.raises(TrainingRightsError, match="no matching training grant"):
+        replace(ctx, read_cache=read).load(record)
