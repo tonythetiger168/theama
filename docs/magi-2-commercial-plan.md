@@ -1,4 +1,4 @@
-# MAGI-2 商用第二主幹計畫＋開源影音模型商用授權比較（2026-12-20）
+# MAGI-2 商用第二主幹計畫＋開源影音／文生圖模型商用授權比較（2026-12-20）
 
 請求：Tony（2026-12-20，語音）「再做一個商用主幹，用 MAGI-2 的開源來商用」，
 以及「還有什麼可以拿來商用的開源影音 model？」。
@@ -122,6 +122,30 @@ Preview 內含元件與授權（逐一核對）：
 （卡在音訊 VAE）與 Kandinsky 6.0（卡在 Hunyuan VAE／MMAudio）最接近；這正是
 Theama 用 Wan 2.2＋DAC（MIT）自建音訊分支的理由。
 
+## 6. 可商用的開源文生圖模型（2026-12-20 追加，Tony 要求）
+
+| 模型 | 規模 | 授權 | 商用判斷 |
+|---|---|---|---|
+| **Qwen-Image／Qwen-Image-2512、Edit-2511**（Alibaba） | 20B | Apache-2.0 | ✅ 乾淨授權品質擔當，多語文字渲染強（專案既定 T2I 底座） |
+| **Z-Image Turbo／base**（Alibaba Tongyi） | 6B | Apache-2.0 | ✅ 快、16 GB 可跑、LoRA 生態多 |
+| **FLUX.1 [schnell]**（BFL） | 12B | Apache-2.0 | ✅ 4 步快速版 |
+| **FLUX.2 [klein] 4B**（BFL） | 4B | Apache-2.0 | ✅ 生成＋編輯一體 |
+| **HiDream-I1**／**HiDream-O1-Image** | 17B／8B | MIT | ✅ 本體乾淨；I1 的文字編碼器含 Llama 3.1 8B（Llama Community License，月活 > 7 億才受限），需一併附授權 |
+| **GLM-Image**（Z.ai） | 9B＋7B | MIT | ✅ 雙語文字 |
+| **LongCat-Image／MOSS-Image／ERNIE-Image** | 5–8B | Apache-2.0 | ✅ 備選 |
+| SD 3.5（Stability） | 2.5–8B | Stability Community License | ⚠️ 年營收 < $1M 免費、需註冊；以上買 Enterprise |
+| FLUX.1 [dev]／FLUX.2 [dev] | 12B／32B | FLUX [dev] Non-Commercial License | ❌ 模型本身不能商用（要另買 BFL 商用授權）；輸出可商用，但**禁止用輸出訓練競爭模型** |
+| FLUX 3 Image Klein | 5.6B | FLUX Kommunity（< $5M、輸出限定） | ⚠️ 不當底座 |
+| Qwen-Image 2.1／2.1-Turbo | 7B＋8B | Qwen Research License | ❌ 非商用 |
+| HunyuanImage（Tencent） | — | Tencent Community License | ❌ 排除歐盟／英國／南韓 |
+
+**Midjourney（MJ）：不是開源，沒有權重可下載或自架**，只能透過其網站／Discord
+訂閱使用。條款上：付費用戶擁有輸出（年營收 > $100 萬美元的公司須訂 Pro／Mega
+才擁有），但禁止用其服務開發競爭產品、禁止自動化存取，預設輸出公開可被他人
+remix，且 Midjourney 對你的輸入與輸出保有廣泛授權。所以 MJ 可以當「設計師手動
+出圖的商用工具」，**不能**當 Theama 的主幹，**輸出也不進 Theama 訓練資料**（比照
+閉源 API 紅線）。
+
 ## 來源（2026-12-20 讀取）
 
 - https://huggingface.co/sand-ai/MAGI-2-preview 、 https://github.com/SandAI-org/MAGI-2-preview （官方）
@@ -133,4 +157,7 @@ Theama 用 Wan 2.2＋DAC（MIT）自建音訊分支的理由。
 - https://arxiv.org/pdf/2610.05608 （Kandinsky 6.0 Video 技術報告）
 - https://huggingface.co/AEmotionStudio/mmaudio-models （MMAudio 權重 CC-BY-NC-4.0 標示，第三方鏡像）
 - https://www.thundercompute.com/blog/best-open-source-ai-video-generation-models （第三方彙整，2026-11-25 更新）
+- https://bfl.ai/legal/non-commercial-license-terms （FLUX [dev] Non-Commercial License v2.0）
+- https://docs.midjourney.com/docs/terms-of-service （Midjourney 條款）
+- `docs/landscape-2026-11.md` T2I 表（11 月逐一核對的授權）
 - RunPod GPU 報價：RunPod API `gpuTypes`（2026-12-20 查詢）
