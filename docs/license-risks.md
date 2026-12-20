@@ -48,6 +48,8 @@ LTX-2.x Community License：年營收 ≥ $10M 的組織需付費協議；fine-t
 | Video backbone | Wan 2.2 A14B / TI2V-5B（Alibaba） | Apache-2.0 | 權重使用者自抓，不入庫 |
 | Audio DiT 參考實作 | Kandinsky 6.0（Kandinsky Lab） | MIT | 可讀碼對齊 |
 | AV MoE 參考 | MAGI-2-preview（Sand AI） | Apache-2.0 | 可讀碼對齊 |
+| MAGI-2-preview 音訊 VAE | Stable Audio Open 1.0（Stability AI） | Stability AI Community License | **非 Apache**：年營收 ≥ $1M 需 Enterprise、商用需註冊；若商用 MAGI-2 須先處理（見 `magi-2-commercial-plan.md`） |
+| MAGI-2-preview 文字編碼器 | Qwen3.5-27B | Apache-2.0 | 2026-12-20 核對 |
 | 長影片參考 | LongCat-Video（Meituan） | MIT | 策略參考 |
 | 本專案程式碼 | Theama | Apache-2.0 | SPDX header + NOTICE |
 
