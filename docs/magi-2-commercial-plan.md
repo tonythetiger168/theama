@@ -1,4 +1,4 @@
-# MAGI-2 商用第二主幹計畫＋開源影音／文生圖模型商用授權比較（2026-12-20）
+# MAGI-2 商用第二主幹計畫＋開源影音／文生圖／語音模型商用授權與 AA 排名比較（2026-12-20）
 
 請求：Tony（2026-12-20，語音）「再做一個商用主幹，用 MAGI-2 的開源來商用」，
 以及「還有什麼可以拿來商用的開源影音 model？」。
@@ -118,6 +118,24 @@ Preview 內含元件與授權（逐一核對）：
 | HunyuanVideo 1.5（Tencent） | 8.3B | 無 | Tencent Community License | ❌ 排除歐盟／英國／南韓 |
 | Stable Video Diffusion | — | 無 | Stability Community License | ⚠️ 同 SAO 條件 |
 
+### 5.1 Artificial Analysis（AA）影片榜對照（2026-12-20 讀取，AA-Video v2.1，含音訊）
+
+| 模型 | 開源 | 可商用 | AA T2V（含音訊） | AA I2V（含音訊） |
+|---|---|---|---|---|
+| MiniMax H3（768p） | 開權重 | ❌ 紅線 | #7（1161），開權重第 1 | #11（1133），開權重第 1 |
+| Hyperflow H3／Pika H3 Flex | 開權重（H3 衍生） | ❌ 繼承 H3 授權 | #8（1156）／#21（1119） | #16（1119）／#19（1112） |
+| **MAGI-2 Preview** | Apache-2.0（AA 未標開權重） | 🟡 | **#28（1034）** | **#36（967）** |
+| LTX-2.5 Pro／Fast | 開權重 | ⚠️ 禁訓競爭模型 | #38–39（931–932） | #42–43（913–914） |
+| LTX-2.3 | 開權重 | ⚠️ | #42–43（826–877） | #45–46（828–837） |
+| MAGI-2 旗艦（480B） | ❌ 只有 API | ❌ | #11（1149） | #5（1156） |
+| HiDream-O1-Video-1.1 | 查無可下載權重（API） | — | — | #14（1125） |
+
+AA v2.1 榜**沒有收** Wan 2.2、Kandinsky 6.0、LongCat、Mochi 等（舊版 v1 榜
+2025-08 時 Wan 2.2 A14B 曾是開源第一）。所以在 AA 現行榜上，**完全可商用＋有排名
+的開源影音模型只有 MAGI-2 Preview**，而且只在中段；排名較高的開權重模型（H3
+系、LTX）授權都不能用。要比 Wan 2.2 與 MAGI-2 Preview 的品質，得用我們自己的
+50 支 prompt 盲比（路線圖階段 1）。
+
 重點：**目前沒有「全棧乾淨授權、又原生生成音訊」的開源模型。** MAGI-2 Preview
 （卡在音訊 VAE）與 Kandinsky 6.0（卡在 Hunyuan VAE／MMAudio）最接近；這正是
 Theama 用 Wan 2.2＋DAC（MIT）自建音訊分支的理由。
@@ -139,12 +157,51 @@ Theama 用 Wan 2.2＋DAC（MIT）自建音訊分支的理由。
 | Qwen-Image 2.1／2.1-Turbo | 7B＋8B | Qwen Research License | ❌ 非商用 |
 | HunyuanImage（Tencent） | — | Tencent Community License | ❌ 排除歐盟／英國／南韓 |
 
+
+AA 文生圖開權重榜（2026-12-20 讀取）對照：可商用的 HiDream-O1-Image **#16（979）**、
+Z-Image Turbo **#19（935）**、Qwen Image（初版，Apache）**#21（911）**、FLUX.2 [klein] 4B
+**#22（835）**、FLUX.1 [schnell] **#24（743）**。排在它們前面的 Ming-Image（InclusionAI）、
+H3-Image、Qwen-Image-2.1、FLUX 3 Klein、Fibo 2.0、Ideogram 4.0、FLUX.2 [dev]、NVIDIA
+Cosmos3 等，本次未逐一核授權或已知不可商用（H3、Qwen 2.1、FLUX dev），需要時再查。
+Qwen-Image-2512 未上 AA 榜。
+
 **Midjourney（MJ）：不是開源，沒有權重可下載或自架**，只能透過其網站／Discord
 訂閱使用。條款上：付費用戶擁有輸出（年營收 > $100 萬美元的公司須訂 Pro／Mega
 才擁有），但禁止用其服務開發競爭產品、禁止自動化存取，預設輸出公開可被他人
 remix，且 Midjourney 對你的輸入與輸出保有廣泛授權。所以 MJ 可以當「設計師手動
 出圖的商用工具」，**不能**當 Theama 的主幹，**輸出也不進 Theama 訓練資料**（比照
 閉源 API 紅線）。
+
+## 7. AA 語音（TTS）開權重榜：哪些可商用（2026-12-20 讀取）
+
+| AA 名次（Elo） | 模型 | 授權 | 商用判斷 |
+|---|---|---|---|
+| #1（1280） | Fish Audio Drama 3（35B MoE） | Fish Audio Community License v1.0 | ⚠️ 年營收 < $50 萬美元免費；禁止轉售成 TTS API；需 48 GB+ GPU |
+| #2–3（1241） | Fish Audio Drama 3 Preview | 同上 | ⚠️ |
+| #2–3（1232） | Breeze TTS 2（BreezeBlue，3B） | 權重 research／non-commercial（程式碼 Apache） | ❌ 商用只能用其 API |
+| #4（1174） | **Ming-3.0-tts**（Ant／InclusionAI，0.5B） | MIT | ✅ **可商用中最高分** |
+| #5–8（1105） | **Phonon 31M（英文）**（Gradium） | Apache-2.0 | ✅ 裝置端、極小 |
+| #5–8（1100） | Fish Audio S2 Pro | Fish Audio Research License | ❌ 商用需另簽 |
+| #5–8（1098） | **Step Audio EditX**（StepFun） | Apache-2.0 | ✅ 可做語氣／情緒編輯 |
+| #5–8（1096） | Voxtral TTS（Mistral 4B） | CC BY-NC 4.0（隨參考聲音繼承） | ❌ |
+| #9–10（1061） | **Magpie-Multilingual 357M**（NVIDIA） | NVIDIA Open Model License | ✅ 官方標「ready for commercial use」，含中文 |
+| #9–10（1060） | **Kokoro 82M v1.0** | Apache-2.0 | ✅ |
+| #11–12（1047） | **Maya1** | Apache-2.0 | ✅ |
+| #9–13（1043） | OpenAudio S1 Mini | CC BY-NC-SA 4.0（據知） | ❌ |
+| #13–14（1030） | Higgs Audio V3 TTS（Boson） | Research & Non-Commercial（創作者變現例外，需標示） | ❌ 產品／API 需另簽 |
+| #13–14（1021） | Chatterbox（Resemble） | MIT（據知；已停止維護） | ✅ 但無人維護 |
+| #15（1000） | **Zonos-v0.1** | Apache-2.0 | ✅ |
+| #16–17（957／955） | VibeVoice 1.5B／OpenVoice v2 | MIT（據知）；VibeVoice 微軟不建議商用 | 🟡 |
+| #18（914） | XTTS v2（Coqui） | Coqui Public Model License | ❌ 非商用 |
+| #19–20 | StyleTTS 2／MetaVoice v1 | MIT／Apache-2.0（據知） | ✅ 品質已落後 |
+
+榜外但常見：CosyVoice 3（Apache-2.0，✅，中文強）、F5-TTS（權重 CC BY-NC，❌）、
+Orpheus（Apache 標示但基於 Llama 3.2，需一併遵守 Llama 授權）。
+
+建議：Theama 若要加 TTS／旁白，首選 **Ming-3.0-tts（MIT）**，中文備選
+**CosyVoice 3**、**Magpie-Multilingual**；營收 < $50 萬美元期間 Fish Audio Drama 3
+可用但要留意門檻與「不得轉售 API」條款。「據知」者使用前需逐字核對 LICENSE。
+注意聲音複製一律需本人同意（沿用專案安全規範）。
 
 ## 來源（2026-12-20 讀取）
 
@@ -160,4 +217,11 @@ remix，且 Midjourney 對你的輸入與輸出保有廣泛授權。所以 MJ �
 - https://bfl.ai/legal/non-commercial-license-terms （FLUX [dev] Non-Commercial License v2.0）
 - https://docs.midjourney.com/docs/terms-of-service （Midjourney 條款）
 - `docs/landscape-2026-11.md` T2I 表（11 月逐一核對的授權）
+- https://artificialanalysis.ai/video/leaderboard/text-to-video 、 https://artificialanalysis.ai/video/leaderboard/image-to-video （AA-Video v2.1）
+- https://artificialanalysis.ai/image/leaderboard/text-to-image/open-weights
+- https://artificialanalysis.ai/text-to-speech/leaderboard/open-weights
+- https://www.thundercompute.com/blog/best-open-source-text-to-speech-models （TTS 授權彙整，2026-12-10）
+- https://alphasignal.ai/news/fish-audio-s-drama-3-tops-open-weight-voice-rankings-at-15-per-million 、 https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md
+- https://www.orcarouter.ai/blog/breeze-tts-2-tops-open-weights-speech-arena 、 https://huggingface.co/mistralai/Voxtral-4B-TTS-2603 、 https://huggingface.co/bosonai/higgs-audio-v3-tts-4b 、 https://huggingface.co/nvidia/magpie_tts_multilingual_357m
+- https://www.marktechpost.com/2026/10/22/gradium-phonon-31m-on-device-tts/
 - RunPod GPU 報價：RunPod API `gpuTypes`（2026-12-20 查詢）
