@@ -87,6 +87,38 @@ Preview 內含元件與授權（逐一核對）：
 | 2 LoRA 試訓 | 寫 LoRA 訓練碼（CPU 先測）→ 8×H100 10–20 小時，CC0 資料 | 約 $350–850 | 在 thread 打字核准 |
 | 3 商用決策 | 依品質／每支成本決定：上線 A、繼續 B、或只留 Wan 2.2 | 依決定 | 決定 |
 
+## 3.1 階段 1 執行手冊（Tony 2026-12-20 選定「先做推論試跑」）
+
+腳本：`scripts/runpod_magi2_probe.sh`（CPU dry run 已過：
+`MAGI2_PROBE_DRY_RUN=1 MAGI2_SRC=<MAGI-2-preview clone> bash scripts/runpod_magi2_probe.sh /tmp/ws 10`）。
+
+**Pod 規格**
+
+| 項目 | 設定 |
+|---|---|
+| GPU | 8× H100 SXM 80GB，secure（$4.39/卡時 → $35.12/時）；缺貨時 8× H200（$42.32/時） |
+| Image | `sandai/magi-2-preview:2712106`（官方，只含相依套件；腳本自行 clone 程式碼，鎖 commit `f68a0f9`） |
+| 磁碟 | pod volume 400 GB 掛 `/workspace`（跟 pod 一起刪，不留月費）；container disk 50 GB |
+| Port | 8000/http（腳本用 `python -m http.server` 提供 `pub/`） |
+| 啟動指令 | `bash -c "cd /workspace && git clone https://github.com/tonythetiger168/theama.git && bash theama/scripts/runpod_magi2_probe.sh /workspace 10"`（需要時改成 PR 分支） |
+
+**內容**：1 支 Sand.ai 官方 I2V 範例＋1 支官方強化版 T2V（最佳情況參考），接著
+`eval/t2v_v1.jsonl` 前 10 支原始 prompt（和 Wan 2.2 M1 50 支是同一批，可直接盲比
+trinity 上 `results/runpod/m1-eval-50`）。全部 1080p、10 秒、seed 42。
+
+**費用上限**：腳本從開始算 120 分鐘內一定結束生成（`MAGI2_MAX_WALL_MIN`），
+封包後在 8000 port 等 20 分鐘讓 trinity 下載，再用 RunPod 注入的 pod 專屬
+`RUNPOD_API_KEY` 自刪。最壞約 140 分鐘：H100 ≈ **$82**，H200 ≈ **$99**。
+trinity 下載驗證完成就應立即刪 pod（不等寬限期），並以 get/list 確認已刪除。
+封包失敗時 pod 會保留並印 ERROR，trinity 須手動取證後刪除。
+
+**產出**：`magi2_out/{clips/*.mp4, magi2_probe_report.json, runpod_environment.json,
+samples.json, sample_index.json, logs/}`；報告含每支秒數（第一支含載入）、穩態
+秒數／支、各卡峰值記憶體、是否有音軌。成功標記 `MAGI2_PROBE_OK`。
+
+**注意**：原始短 prompt 沒做 prompt enhancement（官方 PE 需要外部 LLM API，本次
+不呼叫），MAGI-2 會吃虧；官方範例那兩支才代表它的上限。輸出只做評估，不進訓練。
+
 ## 4. 授權風險清單
 
 1. **Stable Audio Open VAE（最大風險）**：Community License 非開源授權；年營收
