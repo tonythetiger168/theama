@@ -318,19 +318,25 @@ class RunnerConfig:
 
 
 def _require_runner_training_rights(trainer, batches):
-    # The supported direct runner can only execute the synthetic stub path
-    # until a trusted verifier binds training rights to the actual cache bytes.
-    if type(trainer.video) is not StubVideoBackbone or isinstance(batches, torch.utils.data.DataLoader):
+    # Only finite, explicitly synthetic smoke batches are supported until a
+    # trusted verifier binds training rights to the actual cache bytes.
+    # Reject cache-derived metadata even when a DataLoader is materialized.
+    cache_fields = {"index", "caption", "source", "training_evidence_id",
+                    "training_manifest_sha256"}
+    if (type(trainer.video) is not StubVideoBackbone
+            or type(batches) not in (list, tuple) or not batches
+            or any(type(batch) is not dict or cache_fields.intersection(batch)
+                   for batch in batches)):
         raise JointAVRunnerError("Joint A/V training is blocked: the training-rights verifier is not integrated.")
 
 
 class JointAVRunner:
     """Step loop over joined-latent batches with phase schedule + checkpoints.
 
-    ``batches`` is any iterable of batch dicts — the production DataLoader
-    from :func:`theama.data.joint_latent_loader.build_joint_latent_dataloader`
-    (pass ``cond_pooler=None`` there; pooling happens on-device here) or a
-    plain list of synthetic batches for smoke runs. ``cond`` is computed per
+    Until trusted training-rights integration, ``batches`` must be a
+    nonempty list or tuple of synthetic smoke batch dicts. Production cache
+    DataLoaders and their materialized batches are blocked. This guard does
+    not establish the provenance of arbitrary tensors. ``cond`` is computed per
     step as ``audio.cond_pooler(masked_mean_pool(video_cond, text_mask))`` so
     the pooler trains in the full phase and gradients stay on-device.
     """
@@ -369,6 +375,7 @@ class JointAVRunner:
     def _cycle(self) -> Iterator[dict]:
         while True:
             for batch in self._batches:
+                _require_runner_training_rights(self.trainer, (batch,))
                 yield batch
             self._epoch += 1
 

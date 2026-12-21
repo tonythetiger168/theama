@@ -338,6 +338,44 @@ def test_runner_rechecks_rights_before_training(tmp_path):
     assert not list((tmp_path / "run").glob("*.pt"))
 
 
+
+@pytest.mark.parametrize("wrap", [list, tuple, iter])
+def test_runner_rejects_wrapped_production_dataloader(tmp_path, wrap):
+    # Generate local synthetic caches; never read an original media file.
+    av_dir, text_dir = _build_caches(tmp_path)
+    records = load_joint_latent_records(av_dir, text_dir)
+    loader = build_joint_latent_dataloader(records, batch_size=2, shuffle=False)
+    out = tmp_path / "blocked"
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        JointAVRunner(_trainer(), wrap(loader), _run_cfg(out))
+    assert not out.exists()
+
+
+def test_runner_rejects_empty_smoke_batches(tmp_path):
+    out = tmp_path / "blocked"
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        JointAVRunner(_trainer(), [], _run_cfg(out))
+    assert not out.exists()
+
+
+def test_runner_rejects_cache_metadata_before_training(tmp_path):
+    batches = _batches()
+    out = tmp_path / "run"
+    runner = JointAVRunner(_trainer(), batches, _run_cfg(out))
+    batches[-1]["source"] = ["synthetic-cache-only"] * 2
+    with pytest.raises(JointAVRunnerError, match="training-rights verifier"):
+        runner.train()
+    assert not (out / "metrics.jsonl").exists()
+    assert not list(out.glob("*.pt"))
+
+
+def test_runner_accepts_finite_synthetic_tuple(tmp_path):
+    summary = JointAVRunner(
+        _trainer(), tuple(_batches()), _run_cfg(tmp_path, max_steps=1)
+    ).train()
+    assert summary["steps_completed"] == 1
+
+
 # ---- CLI ----------------------------------------------------------------------
 
 
