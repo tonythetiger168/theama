@@ -8,7 +8,7 @@ def sha(b): return hashlib.sha256(b).hexdigest()
 def tensor_bytes(t):
     b=io.BytesIO(); torch.save(t,b); return b.getvalue()
 
-def fixture(optional=False, bad_tensor=None):
+def fixture(optional=False, bad_tensor=None, *, record_changes=None):
     record={'index':0,'caption':'synthetic','source':'independent-cpu','seq_len':2,'weight':0.5,
             'video_latent':'unused','audio_latent':'unused','text_latent':'unused'}
     tensors={'video_latent':torch.arange(4.).reshape(1,1,1,2,2),'audio_latent':torch.ones(1,2,3),'text_latent':torch.zeros(2,3)}
@@ -16,6 +16,7 @@ def fixture(optional=False, bad_tensor=None):
         record.update(audio_text='synthetic audio',audio_seq_len=1,audio_text_latent='unused')
         tensors['audio_text_latent']=torch.full((2,3),2.)
     if bad_tensor is not None: tensors['audio_latent']=bad_tensor
+    if record_changes: record.update(record_changes)
     payloads={k:tensor_bytes(t) for k,t in tensors.items()}
     encoders={k:k+'@independent-test' for k in tensors}
     original=b'independent synthetic data only; not production media'
@@ -56,3 +57,13 @@ def test_deny_before_deserialization(kind,monkeypatch):
 def test_granted_nonfinite_rejected(value):
     r,_,_,c,_,_=fixture(bad_tensor=torch.tensor([value]))
     with pytest.raises(TrainingRightsError,match='unreadable verified audio_latent'): c.load(r)
+
+@pytest.mark.parametrize('bad_tensor',[torch.empty(1,0,3),torch.ones(1,2,3,dtype=torch.int64),torch.ones(1,2,3,dtype=torch.bool),torch.ones(1,2,3,dtype=torch.complex64)])
+def test_granted_invalid_latent_rejected(bad_tensor):
+    r,_,_,c,_,_=fixture(bad_tensor=bad_tensor)
+    with pytest.raises(TrainingRightsError,match='unreadable verified audio_latent'): c.load(r)
+
+@pytest.mark.parametrize('field,role',[('seq_len','text_latent'),('audio_seq_len','audio_text_latent')])
+def test_granted_out_of_bounds_conditioning_rejected(field,role):
+    r,_,_,c,_,_=fixture(True,record_changes={field:3})
+    with pytest.raises(TrainingRightsError,match=f'unreadable verified {role}'): c.load(r)

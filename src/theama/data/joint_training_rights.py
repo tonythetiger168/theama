@@ -83,8 +83,13 @@ class JointRightsContext:
         for role, payload in payloads.items():
             try:
                 tensor = torch.load(io.BytesIO(payload), map_location="cpu", weights_only=True)
-                if not torch.is_tensor(tensor) or not bool(torch.isfinite(tensor).all()):
+                if (not torch.is_tensor(tensor) or not tensor.is_floating_point()
+                        or tensor.layout != torch.strided or tensor.numel() == 0
+                        or not bool(torch.isfinite(tensor).all())):
                     raise ValueError("invalid tensor")
+                length_field = {"text_latent": "seq_len", "audio_text_latent": "audio_seq_len"}.get(role)
+                if length_field in record and (tensor.ndim == 0 or record[length_field] > tensor.shape[0]):
+                    raise ValueError("conditioning length exceeds verified latent")
             except Exception as exc:
                 raise TrainingRightsError(f"unreadable verified {role}") from exc
             tensors[role] = tensor
