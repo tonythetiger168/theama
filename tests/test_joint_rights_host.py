@@ -121,3 +121,48 @@ def test_file_size_limit_and_fifo_denied(tmp_path):
     opts["samples"][7]["original"] = "fifo"
     with open_host_joint_rights(**opts) as ctx, pytest.raises(TrainingRightsError, match="file size or type"):
         ctx.load(record)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires fork")
+@pytest.mark.parametrize("close_parent", [False, True])
+def test_forked_host_context_denied(tmp_path, close_parent):
+    # The child inherits the descriptor, lock and active=True snapshot.
+    # Even closing the parent scope cannot revoke a copied Python closure.
+    import multiprocessing
+
+    record, opts, digest = fixture(tmp_path)
+    mp = multiprocessing.get_context("fork")
+    ready = mp.Event()
+    result = mp.Queue()
+
+    def child(context):
+        if not ready.wait(10):
+            result.put("timeout")
+            return
+        try:
+            context.read_original(record["index"])
+        except TrainingRightsError as exc:
+            result.put(str(exc))
+        else:
+            result.put("unexpected read")
+
+    process = None
+    try:
+        with open_host_joint_rights(**opts) as ctx:
+            assert ctx.load(record)[1:] == ("synthetic-fixture-7", digest)
+            process = mp.Process(target=child, args=(ctx,))
+            process.start()
+            if not close_parent:
+                ready.set()
+                assert result.get(timeout=15) == "host rights context belongs to another process"
+        if close_parent:
+            ready.set()
+            assert result.get(timeout=15) == "host rights context belongs to another process"
+    finally:
+        if process is not None:
+            process.join(timeout=3)
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=3)
+        result.close()
+        result.join_thread()

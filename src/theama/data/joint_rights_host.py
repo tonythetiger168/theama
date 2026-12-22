@@ -68,10 +68,15 @@ def open_host_joint_rights(*, root, registry, trusted_registry_sha256,
         root_fd = os.open(root, dir_flags)
     except OSError as exc:
         raise TrainingRightsError("unavailable host root") from exc
+    owner_pid = os.getpid()
     lock = RLock()
     active = True
 
     def read(parts):
+        # Fork copies the descriptor and the active flag; reject before
+        # touching a potentially inherited lock or opening any host file.
+        if os.getpid() != owner_pid:
+            raise TrainingRightsError("host rights context belongs to another process")
         with lock:
             if not active:
                 raise TrainingRightsError("host rights context is closed")
