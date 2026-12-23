@@ -100,3 +100,63 @@ def test_wrong_registry_pin(tmp_path):
     host["trusted_registry_sha256"] = "0" * 64
     with pytest.raises(TrainingRightsError, match="untrusted host registry"):
         preflight_host_joint_records(records, **host)
+
+
+@pytest.mark.parametrize("extra", [False, True])
+def test_host_loader_real_batches(tmp_path, extra):
+    from theama.data.joint_latent_loader import JointLatentJoin
+    from theama.data.joint_rights_preflight import open_host_joint_dataloader
+    records, host, expected = fixture(tmp_path, extra=extra)
+    with open_host_joint_dataloader(JointLatentJoin(records[::-1]), batch_size=3, **host) as loader:
+        # Last partial batch is not silently dropped; untrusted record paths do not exist.
+        assert loader.num_workers == 0 and not loader.drop_last
+        batches = list(loader)
+        assert len(batches) == 1
+        batch = batches[0]
+        assert tuple(zip(batch['index'], batch['training_evidence_id'],
+                         batch['training_manifest_sha256'])) == expected
+        assert batch['video_tokens'].shape == (2, 2, 3, 4, 5)
+        assert batch['audio_latent'].shape == (2, 2, 3)
+        assert batch['video_cond'].shape == (2, 2, 3)
+        assert bool(batch['text_mask'].all())
+        assert bool(torch.all(batch['video_tokens'] == 1))
+        assert ('audio_cond_text' in batch) is extra
+        if extra:
+            assert batch['audio_cond_text'].shape == (2, 2, 3)
+    with pytest.raises(TrainingRightsError, match='closed'):
+        next(iter(loader))
+
+
+@pytest.mark.parametrize("role", ['original', 'video_latent', 'audio_latent', 'text_latent', 'audio_text_latent'])
+def test_host_loader_rechecks_after_preflight(tmp_path, role):
+    from theama.data.joint_rights_preflight import open_host_joint_dataloader
+    records, host, _ = fixture(tmp_path, extra=True)
+    with open_host_joint_dataloader(records, **host) as loader:
+        it = iter(loader)
+        assert next(it)['index'] == [2]
+        (tmp_path / host['samples'][7][role]).write_bytes(b'tampered after preflight')
+        with pytest.raises(TrainingRightsError, match='no matching training grant'):
+            next(it)
+
+
+@pytest.mark.parametrize("options", [{'num_workers': 1}, {'num_workers': True},
+                                     {'batch_size': 0}, {'batch_size': True}, {'shuffle': 1}])
+def test_host_loader_rejects_unsafe_configuration(tmp_path, options):
+    from theama.data.joint_rights_preflight import open_host_joint_dataloader
+    records, host, _ = fixture(tmp_path)
+    (tmp_path / 'registry.json').unlink()
+    with pytest.raises(TrainingRightsError, match='num_workers|batch configuration'):
+        with open_host_joint_dataloader(records, **host, **options):
+            pytest.fail('invalid loader was yielded')
+
+
+def test_host_loader_snapshot_and_inventory(tmp_path):
+    from theama.data.joint_rights_preflight import open_host_joint_dataloader
+    records, host, expected = fixture(tmp_path)
+    with pytest.raises(TrainingRightsError, match='cover host inventory'):
+        with open_host_joint_dataloader(records[:1], **host):
+            pytest.fail('partial loader was yielded')
+    with open_host_joint_dataloader(records, **host) as loader:
+        records[0]['caption'] = 'mutated outside loader'
+        host['samples'][2]['original'] = 'not-in-inventory'
+        assert next(iter(loader))['training_evidence_id'] == [expected[0][1]]
