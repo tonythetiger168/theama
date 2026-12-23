@@ -277,6 +277,12 @@ class JointAVTrainer:
         ``--down-weight`` stamped rows); absent keeps the plain batch-mean
         path bit-identical.
         """
+        # The CLI/runner blocks real cache training; direct callers must not
+        # bypass that boundary by passing a cache-derived batch to train_step.
+        # Receipt strings are not independently verified consumption rights.
+        if {"index", "caption", "source", "training_evidence_id",
+            "training_manifest_sha256"}.intersection(batch):
+            raise RuntimeError("Joint A/V training is blocked: the training-rights verifier is not integrated.")
         if self.optimizer is None:
             raise RuntimeError("optimizer is not initialized")
         missing = {"audio_latent", "video_tokens", "cond"} - batch.keys()
