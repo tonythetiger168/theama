@@ -23,8 +23,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from theama.reward.human_pairs import unvalidated_rewards  # noqa: E402
 from theama.reward.pairs import build_pairs, coverage_report  # noqa: E402
 from theama.reward.score_check import validate_scores  # noqa: E402
+from theama.reward.vjepa import TAG_PREFIX  # noqa: E402
 
 
 def main() -> int:
@@ -38,6 +40,11 @@ def main() -> int:
         default=None,
         help="require every score row to come from this reward model "
         "(default: accept any; mixing scorers makes margins meaningless)",
+    )
+    ap.add_argument(
+        "--validation",
+        default=None,
+        help="passing report from validate_scorer.py; required for V-JEPA scores",
     )
     args = ap.parse_args()
 
@@ -61,6 +68,19 @@ def main() -> int:
     rows = report["usable_rows"]
     if not rows:
         print("no usable score rows", file=sys.stderr)
+        return 1
+    try:
+        validation = json.loads(Path(args.validation).read_text()) if args.validation else None
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"cannot read --validation: {exc}", file=sys.stderr)
+        return 1
+    blocked = unvalidated_rewards(rows, validation, TAG_PREFIX)
+    if blocked:
+        print(
+            f"refusing diagnostic-only scores {blocked}: pass --validation with a "
+            "passing validate_scorer.py report for the same tag",
+            file=sys.stderr,
+        )
         return 1
     pairs = build_pairs(rows, margin=args.margin, max_pairs_per_prompt=args.max_per_prompt)
     cov = coverage_report(rows, pairs)

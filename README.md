@@ -153,6 +153,6 @@ likenesses and voices — only use imagery and audio you have rights to.
 - [`docs/models.md`](docs/models.md) — model stack README (roles, licenses, sizes, status)
 - [`docs/model-roadmap.md`](docs/model-roadmap.md) — model release roadmap & watchlist
 - [`docs/training-plan.md`](docs/training-plan.md) — milestones & acceptance criteria
-- [`docs/vjepa-evaluation.md`](docs/vjepa-evaluation.md) — V-JEPA 2.1 evaluation: scorer first, not a generator (research, proposal pending)
+- [`docs/vjepa-evaluation.md`](docs/vjepa-evaluation.md) — V-JEPA 2.1 evaluation: offline scorer (CPU-tested, real weights not run) and human-validation gate
 - [`docs/license-risks.md`](docs/license-risks.md) — license analysis (H3 / LTX / Qwen / FLUX)
 - [`docs/session-state.md`](docs/session-state.md) — hourly session checkpoint: restore (step 0) / save (last step) protocol + current state

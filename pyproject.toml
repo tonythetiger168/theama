@@ -29,6 +29,7 @@ dependencies = [
 [project.optional-dependencies]
 train = ["deepspeed", "wandb", "datasets", "peft", "descript-audio-codec"]
 audio = ["descript-audio-codec"]
+vjepa = ["timm"]
 dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]

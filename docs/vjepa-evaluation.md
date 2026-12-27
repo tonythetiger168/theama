@@ -1,7 +1,8 @@
 # V-JEPA 2.1 評估：Theama 該怎麼用（2026-12-27）
 
 起因：Tony 決定「影片方面直接接 Meta 公開的 V-JEPA 2.1，不從頭訓練」。
-本文只有研究與建議，沒有整合程式碼，也沒有跑過任何權重。
+評分器與驗證工具已實作（2026-12-27，Tony 同意，只用 CPU）；**還沒跑過真實權重**，
+用法見文末。
 
 ## 結論
 
@@ -59,13 +60,50 @@ V-JEPA 2.1 是**看影片的編碼器加預測器，不會產生像素**，所�
 - M1 在 A40 上平均 842 秒一支，4 選 1 約 56 分鐘，16 選 1 約 3.7 小時。
   多選一的成本在生成，不在 V-JEPA。
 
-## 建議的第一步（待 Tony 同意）
+## 已實作：離線評分器與人工驗證
 
-1. CPU：依論文公式自行實作 surprise（1 − cosine，越低越好），用 ViT-L，
-   同時輸出動作量，並加契約測試。不使用 WMReward 程式碼。
-2. GPU（花費另行核准）：P1a 本來就要生成同 prompt 的多個候選，直接拿來評分。
-   現有 50 支 M1 片段每題只有一支，只能檢查分數範圍，不能驗證排序。
-3. 驗證：人工標至少 100 組「哪支比較合理」。準確率達 65%，且控制動作量後仍成立，
-   才讓它參與 DPO 選對；否則只留作診斷。65% 與 100 組是本文提議的門檻。
+| 檔案 | 作用 |
+|---|---|
+| `src/theama/reward/vjepa.py` | surprise（1 − cosine，越低越好）與動作量；`overall` = −surprise |
+| `scripts/score_vjepa.py` | 批次評分，可續跑，輸出 `scores.vjepa.jsonl` |
+| `scripts/make_compare_sheet.py` | 產生離線 A/B 比較頁，不顯示分數 |
+| `scripts/validate_scorer.py` | 對照人工選擇，通過才 exit 0 |
+| `scripts/make_pref_pairs.py` | 沒有通過的驗證報告就拒收 V-JEPA 分數 |
+
+**更正：原本建議用 ViT-L，不可行。** 蒸餾版 ViT-B／ViT-L 的預測器輸出的是 ViT-G 老師的
+1664 維特徵，沒有自己的編碼器可以對照。改用 ViT-g（1B，預測器 55M），另支援 ViT-G。
+
+預設每秒取 4 張（與訓練相同），看 8 張猜後 4 張，每次移動 2 張。設定全寫進 `reward` 標籤，
+不同設定的分數不能混用，驗證報告也只對同一標籤有效。取樣間隔、視窗都是我們選的，未經調校。
+
+**通過門檻**（本專案自訂）：至少 100 組分得出高下的比較；一致率與「動作平衡一致率」都達
+65%；勝方動作較多、較少兩邊各至少 20 組。動作平衡一致率是這兩邊的平均，只偏好靜止畫面
+的評分器在這裡只會拿 50%。
+
+```bash
+# pod 上（花費需 Tony 核准）；VID 用絕對路徑，三支腳本要一致
+VID=/workspace/dpo_out/candidates
+pip install timm
+git clone https://github.com/facebookresearch/vjepa2 /workspace/vjepa2
+git -C /workspace/vjepa2 checkout 204698b45b3712590f06245fbfba32d3be539812
+wget -P /workspace https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitg_384.pt
+python scripts/score_vjepa.py --videos $VID --vjepa-repo /workspace/vjepa2 \
+    --checkpoint /workspace/vjepa2_1_vitg_384.pt
+python scripts/make_compare_sheet.py --videos $VID     # 在 pod 上產生，路徑才對得上分數
+
+# 把整個 candidates 資料夾帶回電腦，開 compare.html 比較，下載 labels.jsonl
+python scripts/validate_scorer.py --scores scores.vjepa.jsonl --labels labels.jsonl \
+    --out vjepa_validation.json
+```
+
+限制：
+
+- CPU 測試用假模型；另以官方程式碼加**隨機權重**跑過一次 ViT-g，確認張量形狀相符。
+  真實 checkpoint 的載入、顯存與速度都未驗證。
+- 只看畫面中央正方形，16:9 影片的左右兩側看不到。
+- 需要同 prompt 的多支候選。現有 50 支 M1 片段每題一支，不能用來驗證。以 A40 每支
+  842 秒估計，20 題各 4 支（可組 120 對）約需 19 小時生成；P1a 本來也要生成候選。
+- `make_pref_pairs.py` 的 `--margin` 預設 0.5 是給 VideoReward 的；surprise 的差距小得多，
+  驗證通過後要依實際分佈另設。
 
 不做：從頭訓練 JEPA、用 V-JEPA 取代 Wan 2.2、引入 WMReward 程式碼。

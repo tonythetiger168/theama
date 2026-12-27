@@ -9,6 +9,7 @@ by the user; NOT redistributed in this repository):
 - Wan 2.2 (Alibaba Wan-Video team) — Apache-2.0. Used as the video backbone.
 - Kandinsky 6.0 (Kandinsky Lab) — MIT. Permissive reference for the audio DiT.
 - MAGI-2-preview (Sand AI) — Apache-2.0. Permissive reference for A/V MoE design.
+- V-JEPA 2.1 (Meta FAIR) — MIT (some files Apache-2.0). Optional frozen video scorer.
 
 Architecture references ONLY (no weights, code, or generated outputs used;
 their licenses do not permit use as a training/distillation source for an
