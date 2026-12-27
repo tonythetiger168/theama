@@ -26,7 +26,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from score_eval_set import collect  # noqa: E402
 
 from theama.reward.score import load_successful_scores, summarize_scores  # noqa: E402
-from theama.reward.vjepa import VARIANTS, VJEPAConfig, VJEPAScorer  # noqa: E402
+from theama.reward.vjepa import (  # noqa: E402
+    VARIANTS,
+    VJEPAConfig,
+    VJEPAScorer,
+    reward_tag,
+)
 
 
 def main() -> int:
@@ -51,6 +56,9 @@ def main() -> int:
         )
     except ValueError as exc:
         ap.error(str(exc))
+    if not Path(args.checkpoint).is_file():
+        ap.error(f"checkpoint not found: {args.checkpoint}")
+    tag = reward_tag(config, args.checkpoint)
     lines = Path(args.prompts).read_text(encoding="utf-8").splitlines()
     prompts = {r["id"]: r["prompt"] for r in map(json.loads, filter(str.strip, lines))}
     items = collect(Path(args.videos), prompts)[: args.limit]
@@ -59,17 +67,18 @@ def main() -> int:
         return 1
 
     out = Path(args.out) if args.out else Path(args.videos) / "scores.vjepa.jsonl"
-    kept = load_successful_scores(out, reward=config.tag)
+    kept = load_successful_scores(out, reward=tag)
     if out.exists():
         others = [
             line for line in out.read_text(encoding="utf-8").splitlines()
-            if line.strip() and json.loads(line).get("reward") != config.tag
+            if line.strip() and json.loads(line).get("reward") != tag
         ]
         if others:
-            print(f"{out} holds scores from other settings; use another --out", file=sys.stderr)
+            print(f"{out} holds scores from other settings, weights or code; use another --out",
+                  file=sys.stderr)
             return 1
     todo = [item for item in items if item[1] not in kept]
-    print(f"{len(items)} clips matched, {len(todo)} to score, tag {config.tag}")
+    print(f"{len(items)} clips matched, {len(todo)} to score, tag {tag}")
 
     rows = list(kept.values())
     if todo:
@@ -80,7 +89,7 @@ def main() -> int:
                 fh.write(json.dumps(row) + "\n")
             for prompt_id, video, prompt in todo:
                 row = {"prompt_id": prompt_id, "prompt": prompt, "video": video,
-                       "reward": config.tag}
+                       "reward": tag}
                 try:
                     row.update(scorer.score(video, prompt).as_dict())
                     print(f"{prompt_id} {Path(video).name}: {row['overall']:.4f}", flush=True)
@@ -92,7 +101,7 @@ def main() -> int:
                 fh.flush()
                 rows.append(row)
 
-    summary = {"reward": config.tag, **summarize_scores(rows)}
+    summary = {"reward": tag, **summarize_scores(rows)}
     out.with_name(out.stem + ".summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))
     return 1 if summary["failed"] else 0

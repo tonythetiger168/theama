@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate a scorer against blind human A/B choices (pure logic, CPU).
 
-Gate (docs/vjepa-evaluation.md): at least 100 decided same-prompt pairs, and
-at least 65% motion-balanced agreement. Motion-balanced means the average of
+Gate (docs/vjepa-evaluation.md): at least 100 decided same-prompt pairs from at
+least 20 different prompts, and at least 65% plain and motion-balanced
+agreement. Pairs sharing a prompt are not independent, so the 95% interval
+resamples whole prompts and its lower end must be above 50%. Motion-balanced means the average of
 the agreement on pairs where the human preferred the clip with more motion and
 on pairs where they preferred the clip with less. A scorer that only rewards
 stillness gets 50% on it, however good its plain accuracy looks.
@@ -10,14 +12,19 @@ stillness gets 50% on it, however good its plain accuracy looks.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import random
 from itertools import combinations
 
+from .score_check import validate_scores
+
 MIN_PAIRS = 100
 MIN_ACCURACY = 0.65
 MIN_PER_MOTION_SIDE = 20
+MIN_PROMPTS = 20
+BOOTSTRAP = 2000
 CHOICES = ("a", "b", "tie")
 
 
@@ -49,8 +56,16 @@ def sample_pairs(items: list[tuple[str, str, str]], count: int, seed: int = 0) -
     return out
 
 
+def add_repeats(pairs: list[dict], count: int, seed: int = 0) -> list[dict]:
+    """Append ``count`` earlier pairs with the sides swapped, to measure whether
+    the person judging agrees with themselves."""
+    again = random.Random(seed).sample(pairs, min(count, len(pairs)))
+    return pairs + [{**p, "video_a": p["video_b"], "video_b": p["video_a"]} for p in again]
+
+
 def parse_labels(text: str) -> list[dict]:
-    """Parse labels.jsonl; malformed or repeated pairs raise ``ValueError``."""
+    """Parse labels.jsonl. A pair may appear twice only with its sides swapped
+    (a consistency check); anything else malformed raises ``ValueError``."""
     rows, seen = [], set()
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
@@ -64,10 +79,9 @@ def parse_labels(text: str) -> list[dict]:
             raise ValueError(f"labels line {number}: {type(exc).__name__}: {exc}") from exc
         if choice not in CHOICES or a == b:
             raise ValueError(f"labels line {number}: bad choice or identical videos")
-        key = frozenset((a, b))
-        if key in seen:
+        if (a, b) in seen:
             raise ValueError(f"labels line {number}: pair labelled twice")
-        seen.add(key)
+        seen.add((a, b))
         rows.append({"prompt_id": prompt_id, "video_a": a, "video_b": b, "choice": choice})
     return rows
 
@@ -76,16 +90,51 @@ def _rate(hits: list[bool]) -> float | None:
     return sum(hits) / len(hits) if hits else None
 
 
+def _balanced(outcomes: list[tuple[str, bool, float]]) -> tuple:
+    """Agreement where the human's winner moves more, where it moves less, and
+    their average (None unless both sides have pairs)."""
+    more = [hit for _, hit, delta in outcomes if delta > 0]
+    less = [hit for _, hit, delta in outcomes if delta < 0]
+    rates = (_rate(more), _rate(less))
+    return more, less, None if None in rates else sum(rates) / 2
+
+
+def _interval(outcomes: list[tuple[str, bool, float]]) -> list[float] | None:
+    """95% bootstrap interval of balanced agreement, resampling whole prompts."""
+    groups: dict[str, list] = {}
+    for item in outcomes:
+        groups.setdefault(item[0], []).append(item)
+    if len(groups) < 2:
+        return None
+    rng = random.Random(0)
+    pool = [groups[k] for k in sorted(groups)]
+    values = []
+    for _ in range(BOOTSTRAP):
+        value = _balanced([o for g in rng.choices(pool, k=len(pool)) for o in g])[2]
+        if value is not None:
+            values.append(value)
+    if len(values) < BOOTSTRAP / 2:
+        return None
+    values.sort()
+    return [values[int(0.025 * len(values))], values[int(0.975 * len(values))]]
+
+
 def evaluate(scores: list[dict], labels: list[dict], reward: str) -> dict:
     """Agreement report for one scorer. An equal score counts as a miss."""
     by_video = {r["video"]: r for r in scores if r.get("reward") == reward}
-    hits: list[bool] = []
-    more_motion: list[bool] = []
-    less_motion: list[bool] = []
+    first: dict[frozenset, str] = {}
+    repeats: list[bool] = []
+    outcomes: list[tuple[str, bool, float]] = []
     ties = 0
     missing = 0
     for row in labels:
-        if row["choice"] == "tie":
+        winner = {"a": row["video_a"], "b": row["video_b"], "tie": "tie"}[row["choice"]]
+        key = frozenset((row["video_a"], row["video_b"]))
+        if key in first:  # consistency repeat: never counted as new evidence
+            repeats.append(first[key] == winner)
+            continue
+        first[key] = winner
+        if winner == "tie":
             ties += 1
             continue
         a, b = by_video.get(row["video_a"]), by_video.get(row["video_b"])
@@ -95,45 +144,65 @@ def evaluate(scores: list[dict], labels: list[dict], reward: str) -> dict:
         if not a["prompt_id"] == b["prompt_id"] == row["prompt_id"]:
             raise ValueError(f"pair mixes prompts: {row['video_a']} / {row['video_b']}")
         win, lose = (a, b) if row["choice"] == "a" else (b, a)
-        hit = win["overall"] > lose["overall"]
-        hits.append(hit)
-        delta = win["dims"]["motion"] - lose["dims"]["motion"]
-        if delta > 0:
-            more_motion.append(hit)
-        elif delta < 0:
-            less_motion.append(hit)
+        # Group by prompt text: one prompt under two ids is still one source.
+        outcomes.append((
+            " ".join(a["prompt"].split()),
+            win["overall"] > lose["overall"],
+            win["dims"]["motion"] - lose["dims"]["motion"],
+        ))
 
-    sides = (_rate(more_motion), _rate(less_motion))
-    balanced = None if None in sides else sum(sides) / 2
-    accuracy = _rate(hits)
+    more, less, balanced = _balanced(outcomes)
+    accuracy = _rate([hit for _, hit, _ in outcomes])
+    prompts = len({prompt for prompt, _, _ in outcomes})
+    interval = _interval(outcomes)
     reasons = []
     if missing:
         reasons.append(f"{missing} labelled pair(s) have no score")
-    if len(hits) < MIN_PAIRS:
-        reasons.append(f"{len(hits)} decided pairs, need {MIN_PAIRS}")
-    if min(len(more_motion), len(less_motion)) < MIN_PER_MOTION_SIDE:
+    if len(outcomes) < MIN_PAIRS:
+        reasons.append(f"{len(outcomes)} decided pairs, need {MIN_PAIRS}")
+    if prompts < MIN_PROMPTS:
+        reasons.append(f"{prompts} independent prompts, need {MIN_PROMPTS}")
+    if min(len(more), len(less)) < MIN_PER_MOTION_SIDE:
         reasons.append(f"need {MIN_PER_MOTION_SIDE} pairs on each motion side")
     if accuracy is None or accuracy < MIN_ACCURACY:
         reasons.append(f"accuracy below {MIN_ACCURACY}")
     if balanced is None or balanced < MIN_ACCURACY:
         reasons.append(f"motion-balanced accuracy below {MIN_ACCURACY}")
+    if interval is None or interval[0] <= 0.5:
+        reasons.append("95% interval does not exclude chance")
     return {
         "reward": reward,
         "passed": not reasons,
         "reasons": reasons,
-        "pairs": len(hits),
+        "pairs": len(outcomes),
+        "independent_prompts": prompts,
         "ties": ties,
         "missing_scores": missing,
         "accuracy": accuracy,
         "motion_balanced_accuracy": balanced,
-        "winner_moves_more": {"pairs": len(more_motion), "accuracy": sides[0]},
-        "winner_moves_less": {"pairs": len(less_motion), "accuracy": sides[1]},
+        "motion_balanced_ci95": interval,
+        "winner_moves_more": {"pairs": len(more), "accuracy": _rate(more)},
+        "winner_moves_less": {"pairs": len(less), "accuracy": _rate(less)},
+        "repeat_pairs": len(repeats),
+        "repeat_agreement": _rate(repeats),
     }
+
+
+def validate_text(scores_text: str, labels_text: str) -> dict:
+    """Run the gate from raw file contents and record their digests."""
+    rows = validate_scores(scores_text)["usable_rows"]
+    tags = {r.get("reward") for r in rows}
+    if len(tags) != 1:
+        raise ValueError(f"scores must come from exactly one scorer, found {len(tags)}")
+    report = evaluate(rows, parse_labels(labels_text), tags.pop())
+    report["scores_sha256"] = hashlib.sha256(scores_text.encode()).hexdigest()
+    report["labels_sha256"] = hashlib.sha256(labels_text.encode()).hexdigest()
+    return report
 
 
 def unvalidated_rewards(rows: list[dict], report: dict | None, prefix: str) -> list[str]:
     """Reward tags starting with ``prefix`` that ``report`` does not clear."""
-    cleared = report.get("reward") if report and report.get("passed") is True else None
+    cleared = report["reward"] if report and report["passed"] is True else None
     tags = {str(r.get("reward", "")) for r in rows}
     return sorted(t for t in tags if t.startswith(prefix) and t != cleared)
 

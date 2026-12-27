@@ -17,14 +17,17 @@ features in the ViT-G teacher's 1664-d space, so their own encoder cannot
 provide the comparison target.
 
 Surprise is NOT a proven quality score: see docs/vjepa-evaluation.md. Rows are
-tagged ``vjepa...`` and scripts/make_pref_pairs.py refuses them until
-human-pair validation (reward/human_pairs.py) has passed.
+tagged ``vjepa...`` and scripts/make_pref_pairs.py refuses them until it has
+re-run the human-pair validation (reward/human_pairs.py) itself and it passes.
+The tag ends in a fingerprint of the weights and the scoring code, so changing
+either invalidates earlier validation.
 
 Module import is CPU-safe (torch is imported inside functions).
 """
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -140,6 +143,25 @@ def _check_repo(repo: Path) -> None:
             f"{repo} must be a clone of facebookresearch/vjepa2 at {VJEPA_COMMIT} "
             f"(found {head or 'no git checkout'})"
         )
+
+
+def fingerprint(checkpoint: str | Path) -> str:
+    """Digest of everything besides the config that can change a score: the
+    weights, the pinned model code, and our scoring and decoding source."""
+    from ..data import decode
+
+    digest = hashlib.sha256(VJEPA_COMMIT.encode())
+    for path in (checkpoint, __file__, decode.__file__):
+        with open(path, "rb") as fh:
+            part = hashlib.sha256()
+            while chunk := fh.read(1 << 20):
+                part.update(chunk)
+            digest.update(part.digest())
+    return digest.hexdigest()[:16]
+
+
+def reward_tag(config: VJEPAConfig, checkpoint: str | Path) -> str:
+    return f"{config.tag}_{fingerprint(checkpoint)}"
 
 
 def _clean(state: dict) -> dict:

@@ -114,7 +114,7 @@ def _data(n, scorer):
         win_motion, lose_motion = (0.4, 0.2) if i % 2 else (0.2, 0.4)
         a, b = f"p{i}/a.mp4", f"p{i}/b.mp4"
         for video, motion, won in ((a, win_motion, True), (b, lose_motion, False)):
-            scores.append({"prompt_id": f"p{i}", "prompt": "x", "video": video, "reward": TAG,
+            scores.append({"prompt_id": f"p{i}", "prompt": f"x {i}", "video": video, "reward": TAG,
                            "overall": scorer(motion, won), "dims": {"motion": motion}})
         labels.append({"prompt_id": f"p{i}", "video_a": a, "video_b": b, "choice": "a"})
     return scores, labels
@@ -147,8 +147,9 @@ def test_parse_labels_rejects_bad_rows():
     row = {"prompt_id": "p", "video_a": "a", "video_b": "b", "choice": "a"}
     flipped = {**row, "video_a": "b", "video_b": "a"}
     assert len(hp.parse_labels(json.dumps(row) + "\n\n")) == 1
+    assert len(hp.parse_labels(json.dumps(row) + "\n" + json.dumps(flipped))) == 2
     for bad in (json.dumps({**row, "choice": "c"}), "{", "[]",
-                json.dumps(row) + "\n" + json.dumps(flipped)):
+                json.dumps(row) + "\n" + json.dumps(row)):
         with pytest.raises(ValueError):
             hp.parse_labels(bad)
 
@@ -183,20 +184,71 @@ def test_pref_pairs_refuse_vjepa_until_validated(tmp_path, monkeypatch):
     s, lab, rep, out = (tmp_path / n for n in ("s.jsonl", "l.jsonl", "r.json", "p.jsonl"))
     s.write_text("\n".join(map(json.dumps, scores)))
     base = ("--scores", s, "--out", out)
+    human = ("--validation-scores", s, "--validation-labels", lab)
     assert _run(monkeypatch, make_pref_pairs, *base) == 1
-    assert not out.exists()
 
     lab.write_text("\n".join(map(json.dumps, labels[:50])))
     check = ("--scores", s, "--labels", lab, "--out", rep)
     assert _run(monkeypatch, validate_scorer, *check) == 1
-    assert _run(monkeypatch, make_pref_pairs, *base, "--validation", rep) == 1
+    assert _run(monkeypatch, make_pref_pairs, *base, *human) == 1
+    assert not out.exists()
 
     lab.write_text("\n".join(map(json.dumps, labels)))
     assert _run(monkeypatch, validate_scorer, *check) == 0
-    assert _run(monkeypatch, make_pref_pairs, *base, "--validation", rep) == 0
-    # A pass for one setting does not clear another.
-    rep.write_text(json.dumps({"reward": TAG + "_other", "passed": True}))
-    assert _run(monkeypatch, make_pref_pairs, *base, "--validation", rep) == 1
+    assert len(json.loads(rep.read_text())["labels_sha256"]) == 64
+    assert _run(monkeypatch, make_pref_pairs, *base, *human) == 0
+    # Validation of one version does not clear scores made by another.
+    other = tmp_path / "other.jsonl"
+    other.write_text("\n".join(json.dumps({**r, "reward": TAG + "_new"}) for r in scores))
+    assert _run(monkeypatch, make_pref_pairs, "--scores", other, "--out", out, *human) == 1
+
+
+def test_tag_follows_weights_and_code(tmp_path, monkeypatch):
+    ckpt, code = tmp_path / "w.pt", tmp_path / "code.py"
+    ckpt.write_bytes(b"one")
+    code.write_text("v1")
+    monkeypatch.setattr(vjepa, "__file__", str(code))
+    tags = [vjepa.reward_tag(VJEPAConfig(), ckpt)]
+    assert tags[0] == vjepa.reward_tag(VJEPAConfig(), ckpt)
+    ckpt.write_bytes(b"two")
+    tags.append(vjepa.reward_tag(VJEPAConfig(), ckpt))
+    code.write_text("v2")
+    tags.append(vjepa.reward_tag(VJEPAConfig(), ckpt))
+    assert len(set(tags)) == 3
+    assert all(t.startswith(VJEPAConfig().tag) for t in tags)
+
+
+def test_many_pairs_from_few_prompts_do_not_pass():
+    scores, labels = _data(120, lambda m, won: float(won))
+    for i, row in enumerate(scores):
+        row["prompt"] = f"x {i // 2 % 5}"  # five sources under 120 ids
+    report = hp.evaluate(scores, labels, TAG)
+    assert report["independent_prompts"] == 5 and not report["passed"]
+
+
+def test_interval_blocks_results_carried_by_a_few_prompts():
+    # Right on 14 prompts and wrong on 7, on both motion sides: 67% agreement,
+    # but the prompts disagree too much to rule out chance.
+    scores, labels = _data(210, lambda m, won: float(won))
+    for i in range(210):
+        group = i // 2 % 21
+        for row in scores[2 * i : 2 * i + 2]:
+            row["prompt"] = f"x {group}"
+            if group >= 14:
+                row["overall"] *= -1
+    report = hp.evaluate(scores, labels, TAG)
+    assert report["motion_balanced_accuracy"] == pytest.approx(2 / 3)
+    assert report["reasons"] == ["95% interval does not exclude chance"]
+
+
+def test_repeats_measure_consistency_without_adding_evidence():
+    scores, labels = _data(100, lambda m, won: float(won))
+    swapped = [{**r, "video_a": r["video_b"], "video_b": r["video_a"]} for r in labels[:4]]
+    again = [{**r, "choice": c} for r, c in zip(swapped, ("b", "b", "b", "a"))]
+    report = hp.evaluate(scores, labels + again, TAG)
+    assert report["pairs"] == 100
+    assert (report["repeat_pairs"], report["repeat_agreement"]) == (4, 0.75)
+    assert hp.add_repeats(labels, 3)[100]["video_a"].endswith("b.mp4")
 
 
 def test_score_cli_retries_failures_and_resumes(tmp_path, monkeypatch):
@@ -208,6 +260,8 @@ def test_score_cli_retries_failures_and_resumes(tmp_path, monkeypatch):
     (videos / "p1").mkdir(parents=True)
     for name in ("a.mp4", "b.mp4"):
         (videos / "p1" / name).touch()
+    ckpt = tmp_path / "w.pt"
+    ckpt.write_bytes(b"weights")
     seen, broken = [], {"b.mp4"}
 
     class Fake:
@@ -224,7 +278,8 @@ def test_score_cli_retries_failures_and_resumes(tmp_path, monkeypatch):
             return vjepa.ScoreResult(-0.5, {"surprise": 0.5, "motion": 0.1})
 
     monkeypatch.setattr(score_vjepa, "VJEPAScorer", Fake)
-    argv = ("--videos", videos, "--prompts", prompts, "--vjepa-repo", "r", "--checkpoint", "c")
+    argv = ("--videos", videos, "--prompts", prompts, "--vjepa-repo", "r",
+            "--checkpoint", ckpt)
     assert _run(monkeypatch, score_vjepa, *argv) == 1
     broken.clear()
     assert _run(monkeypatch, score_vjepa, *argv) == 0

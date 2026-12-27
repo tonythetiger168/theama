@@ -5,7 +5,8 @@
     python scripts/validate_scorer.py --scores scores.vjepa.jsonl \
         --labels labels.jsonl --out vjepa_validation.json
 
-Pass the report to make_pref_pairs.py --validation to use V-JEPA scores there.
+The report is a record for people. make_pref_pairs.py does not trust it: give it
+the same two files and it repeats this check itself.
 """
 
 from __future__ import annotations
@@ -18,8 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from theama.reward.human_pairs import evaluate, parse_labels  # noqa: E402
-from theama.reward.score_check import validate_scores  # noqa: E402
+from theama.reward.human_pairs import validate_text  # noqa: E402
 
 
 def main() -> int:
@@ -30,12 +30,10 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        rows = validate_scores(Path(args.scores).read_text(encoding="utf-8"))["usable_rows"]
-        labels = parse_labels(Path(args.labels).read_text(encoding="utf-8"))
-        tags = {r.get("reward") for r in rows}
-        if len(tags) != 1:
-            raise ValueError(f"scores must come from exactly one scorer, found {len(tags)}")
-        report = evaluate(rows, labels, tags.pop())
+        report = validate_text(
+            Path(args.scores).read_text(encoding="utf-8"),
+            Path(args.labels).read_text(encoding="utf-8"),
+        )
     except (OSError, ValueError, KeyError) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

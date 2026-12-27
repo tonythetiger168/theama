@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from score_eval_set import collect  # noqa: E402
 
-from theama.reward.human_pairs import render_page, sample_pairs  # noqa: E402
+from theama.reward.human_pairs import add_repeats, render_page, sample_pairs  # noqa: E402
 
 
 def main() -> int:
@@ -33,6 +33,8 @@ def main() -> int:
     ap.add_argument("--videos", required=True)
     ap.add_argument("--prompts", default=str(ROOT / "eval" / "t2v_v1.jsonl"))
     ap.add_argument("--count", type=int, default=120)
+    ap.add_argument("--repeats", type=int, default=10,
+                    help="pairs shown again with sides swapped (consistency check)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=None, help="default: <videos>/compare.html")
     args = ap.parse_args()
@@ -43,6 +45,8 @@ def main() -> int:
     if not pairs:
         print("no prompt has two or more clips to compare", file=sys.stderr)
         return 1
+    found = len(pairs)
+    pairs = add_repeats(pairs, args.repeats, args.seed)
     out = Path(args.out) if args.out else Path(args.videos) / "compare.html"
     for pair in pairs:
         for side in "ab":
@@ -51,8 +55,8 @@ def main() -> int:
     key = hashlib.sha256(json.dumps(pairs).encode()).hexdigest()[:12]
     out.write_text(render_page(pairs, key), encoding="utf-8")
     print(f"wrote {len(pairs)} pairs -> {out}")
-    if len(pairs) < args.count:
-        print(f"only {len(pairs)} of {args.count} pairs available", file=sys.stderr)
+    if found < args.count:
+        print(f"only {found} of {args.count} pairs available", file=sys.stderr)
     return 0
 
 

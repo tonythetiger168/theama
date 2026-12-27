@@ -68,16 +68,18 @@ V-JEPA 2.1 是**看影片的編碼器加預測器，不會產生像素**，所�
 | `scripts/score_vjepa.py` | 批次評分，可續跑，輸出 `scores.vjepa.jsonl` |
 | `scripts/make_compare_sheet.py` | 產生離線 A/B 比較頁，不顯示分數 |
 | `scripts/validate_scorer.py` | 對照人工選擇，通過才 exit 0 |
-| `scripts/make_pref_pairs.py` | 沒有通過的驗證報告就拒收 V-JEPA 分數 |
+| `scripts/make_pref_pairs.py` | 用原始分數與標註自行重算驗證，不通過就拒收 V-JEPA 分數 |
 
 **更正：原本建議用 ViT-L，不可行。** 蒸餾版 ViT-B／ViT-L 的預測器輸出的是 ViT-G 老師的
 1664 維特徵，沒有自己的編碼器可以對照。改用 ViT-g（1B，預測器 55M），另支援 ViT-G。
 
-預設每秒取 4 張（與訓練相同），看 8 張猜後 4 張，每次移動 2 張。設定全寫進 `reward` 標籤，
-不同設定的分數不能混用，驗證報告也只對同一標籤有效。取樣間隔、視窗都是我們選的，未經調校。
+預設每秒取 4 張（與訓練相同），看 8 張猜後 4 張，每次移動 2 張。`reward` 標籤包含全部設定，
+加上權重、官方程式版本、評分與解碼程式的指紋。任何一項變動，標籤就不同，必須重新驗證。取樣間隔、視窗都是我們選的，未經調校。
 
-**通過門檻**（本專案自訂）：至少 100 組分得出高下的比較；一致率與「動作平衡一致率」都達
-65%；勝方動作較多、較少兩邊各至少 20 組。動作平衡一致率是這兩邊的平均，只偏好靜止畫面
+**通過門檻**（本專案自訂）：至少 100 組分得出高下的比較，來自至少 20 個不同 prompt；一致率與
+「動作平衡一致率」都達 65%；勝方動作較多、較少兩邊各至少 20 組；動作平衡一致率的 95%
+信賴區間下限高於 50%。同一 prompt 的比較不算獨立，所以區間以整個 prompt 為單位重抽。
+動作平衡一致率是這兩邊的平均，只偏好靜止畫面
 的評分器在這裡只會拿 50%。
 
 ```bash
@@ -94,7 +96,17 @@ python scripts/make_compare_sheet.py --videos $VID     # 在 pod 上產生，路
 # 把整個 candidates 資料夾帶回電腦，開 compare.html 比較，下載 labels.jsonl
 python scripts/validate_scorer.py --scores scores.vjepa.jsonl --labels labels.jsonl \
     --out vjepa_validation.json
+
+# 通過後才能用於配對；這一步會重新計算，不看上面的報告
+python scripts/make_pref_pairs.py --scores scores.vjepa.jsonl --margin <依分佈設定> \
+    --validation-scores scores.vjepa.jsonl --validation-labels labels.jsonl --out pairs.jsonl
 ```
+
+比較頁最後會重複 10 組並對調左右，用來量標註者前後是否一致；只列入報告，不算新證據。
+報告記錄分數檔與標註檔的 SHA-256。
+
+**標註只能用一次來驗收。** 預設設定在看到任何標註前就已固定，所以不需要另一組校準資料。
+若看過結果後才改設定，要換一批 prompt 重新標註，不能用同一批再驗收。這點靠紀律，程式不強制。
 
 限制：
 

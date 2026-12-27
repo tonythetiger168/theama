@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from theama.reward.human_pairs import unvalidated_rewards  # noqa: E402
+from theama.reward.human_pairs import unvalidated_rewards, validate_text  # noqa: E402
 from theama.reward.pairs import build_pairs, coverage_report  # noqa: E402
 from theama.reward.score_check import validate_scores  # noqa: E402
 from theama.reward.vjepa import TAG_PREFIX  # noqa: E402
@@ -42,9 +42,12 @@ def main() -> int:
         "(default: accept any; mixing scorers makes margins meaningless)",
     )
     ap.add_argument(
-        "--validation",
-        default=None,
-        help="passing report from validate_scorer.py; required for V-JEPA scores",
+        "--validation-scores",
+        help="scores of the human-compared clips; required for V-JEPA scores",
+    )
+    ap.add_argument(
+        "--validation-labels",
+        help="labels.jsonl from the comparison page; required for V-JEPA scores",
     )
     args = ap.parse_args()
 
@@ -69,16 +72,22 @@ def main() -> int:
     if not rows:
         print("no usable score rows", file=sys.stderr)
         return 1
-    try:
-        validation = json.loads(Path(args.validation).read_text()) if args.validation else None
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"cannot read --validation: {exc}", file=sys.stderr)
-        return 1
+    validation = None
+    if args.validation_scores and args.validation_labels:
+        try:
+            validation = validate_text(
+                Path(args.validation_scores).read_text(encoding="utf-8"),
+                Path(args.validation_labels).read_text(encoding="utf-8"),
+            )
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"validation failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        print(f"validation: {json.dumps(validation)}", file=sys.stderr)
     blocked = unvalidated_rewards(rows, validation, TAG_PREFIX)
     if blocked:
         print(
-            f"refusing diagnostic-only scores {blocked}: pass --validation with a "
-            "passing validate_scorer.py report for the same tag",
+            f"refusing diagnostic-only scores {blocked}: --validation-scores and "
+            "--validation-labels must pass the human-pair gate for the same tag",
             file=sys.stderr,
         )
         return 1
