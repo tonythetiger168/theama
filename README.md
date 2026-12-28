@@ -49,6 +49,7 @@ configs/         base model, P1a DPO and M2 joint A/V configs
 eval/            50-prompt T2V eval set + VBench reference scores + CJK T2I seeds (zh-Hant/zh-Hans paired)
 scripts/         weight download, inference, eval/VBench, P1a DPO + P1b A/V data pipelines, M4 packaging, M7a CJK eval, RunPod bootstrap
 tests/           CPU-only tests (M1-M7 / P1a / P1b: contracts, CLI, profilers, smoke)
+app/             web app + API layer (FastAPI, job queue, demo UI); own pyproject, see app/README.md
 ```
 
 ## Quick start
