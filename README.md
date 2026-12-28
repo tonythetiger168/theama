@@ -155,3 +155,31 @@ likenesses and voices — only use imagery and audio you have rights to.
 - [`docs/training-plan.md`](docs/training-plan.md) — milestones & acceptance criteria
 - [`docs/license-risks.md`](docs/license-risks.md) — license analysis (H3 / LTX / Qwen / FLUX)
 - [`docs/session-state.md`](docs/session-state.md) — hourly session checkpoint: restore (step 0) / save (last step) protocol + current state
+
+## Roadmap and integration (2026-12-28)
+
+> Planning only, nothing run yet. GPU work waits for owner approval.
+
+Theama is the fully open (Apache-2.0 / MIT only) video engine of the content pipeline. Scripts are written upstream, produced in a studio app that calls Theama for images and video, and finished episodes go to a streaming platform. Music comes from a self-hosted MIT music model (ACE-Step 1.5).
+
+**Two tracks**
+
+```mermaid
+flowchart TB
+  subgraph Product["Product track: fine-tune an open base"]
+    W["Wan 2.2 A14B (Apache-2.0), current backbone"] --> C{"Same prompts + VBench"}
+    M["MAGI-2 Preview 24B (Apache-2.0)"] --> C
+    C --> L["LoRA fine-tune of the winner<br/>Film / Avatar / Image lines"]
+  end
+  subgraph Own["Own-model track"]
+    P["~1B, 256p proof of concept"] --> S["Scale up when compute is available"]
+  end
+  S -.->|"replaces the base when it wins"| L
+```
+
+**Next steps**
+
+1. Add a MAGI-2 Preview 24B backend and compare it with Wan 2.2 A14B on the same image-to-video prompts plus VBench. Switch the backbone only if it wins. (The open Preview is 10 s max; the leaderboard-topping MAGI-2 flagship is API-only and not usable here.)
+2. Finish M1 acceptance (50-prompt set) on the current backbone.
+3. Own-model track: build a licence-clean list of commercially usable training video before any proof-of-concept run; this is the main bottleneck.
+4. Keep the red line: no H3 / LTX-2.x / FLUX non-commercial weights.
