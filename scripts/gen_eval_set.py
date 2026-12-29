@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 import tempfile
 import time
@@ -42,6 +43,7 @@ def probe_ok(info: dict, fps: float, min_seconds: float) -> bool:
     return (
         info["video_codec"] == "h264"
         and abs(info["fps"] - fps) < 0.5
+        and math.isfinite(info["duration"])
         and info["duration"] >= min_seconds
         and info["has_audio"]
         and info["audio_codec"] == "aac"
@@ -142,6 +144,11 @@ def main() -> int:
             save_frames(frames, tmp)
             target = out_dir / f"{row['id']}.mp4"
             mux_mp4(tmp, target, fps=spec.fps)
+        # Do not issue a receipt or spend on the next case until this media passes.
+        probe = probe_mp4(target)
+        if not probe_ok(probe, expected_fps, min_seconds):
+            raise SystemExit(f"Generated output for {row['id']} failed media validation; "
+                             "preserved; use a fresh output directory.")
         rec = {
             "id": row["id"],
             "model": args.model,
@@ -149,7 +156,7 @@ def main() -> int:
             "request_sha256": request_sha256(row, args, spec),
             "media_sha256": file_sha256(target),
             "seconds_wall": round(time.time() - t0, 1),
-            "probe": probe_mp4(target),
+            "probe": probe,
         }
         with manifest_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
