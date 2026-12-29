@@ -30,6 +30,8 @@ GOOD_INFO = {
     "video_codec": "h264",
     "fps": 24.0,
     "duration": 5.0,
+    "video_duration": 5.0,
+    "audio_duration": 5.0,
     "has_audio": True,
     "audio_codec": "aac",
 }

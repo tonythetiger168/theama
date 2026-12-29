@@ -111,6 +111,13 @@ def mux_mp4(
     return out_path
 
 
+def _stream_duration(stream: dict) -> float | None:
+    try:
+        return float(stream.get("duration"))
+    except (TypeError, ValueError):
+        return None
+
+
 def probe_mp4(path: str | Path) -> dict:
     """ffprobe an MP4: codecs, geometry, fps, HDR tags, audio presence."""
     ffprobe = _require("ffprobe")
@@ -137,6 +144,8 @@ def probe_mp4(path: str | Path) -> dict:
         "color_transfer": video.get("color_transfer"),
         "color_primaries": video.get("color_primaries"),
         "duration": float(data.get("format", {}).get("duration", 0.0)),
+        "video_duration": _stream_duration(video),
+        "audio_duration": _stream_duration(audio),
         "has_audio": bool(audio),
         "audio_codec": audio.get("codec_name"),
         "audio_sample_rate": int(audio.get("sample_rate", 0) or 0),

@@ -39,12 +39,18 @@ def load_eval_set(path: Path) -> list[dict]:
     return rows
 
 
+def _valid_duration(value, min_seconds: float) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= min_seconds)
+
+
 def probe_ok(info: dict, fps: float, min_seconds: float) -> bool:
     return (
         info["video_codec"] == "h264"
         and abs(info["fps"] - fps) < 0.5
-        and math.isfinite(info["duration"])
-        and info["duration"] >= min_seconds
+        and _valid_duration(info.get("duration"), min_seconds)
+        and _valid_duration(info.get("video_duration"), min_seconds)
+        and _valid_duration(info.get("audio_duration"), min_seconds)
         and info["has_audio"]
         and info["audio_codec"] == "aac"
     )
