@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from theama.inference.config import MODELS  # noqa: E402
+from theama.inference.config import DEFAULT_NEGATIVE_PROMPT, MODELS  # noqa: E402
 from theama.inference.mux import mux_mp4, probe_mp4  # noqa: E402
 
 
@@ -57,10 +57,14 @@ def file_sha256(path: Path) -> str:
 
 
 def request_sha256(row: dict, args: argparse.Namespace, spec) -> str:
-    payload = [row["id"], row["prompt"], args.model, args.seed,
-               args.model_path, args.no_offload, spec.fps, spec.native_seconds]
-    return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
-                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+    # Version 2 binds all ModelSpec fields and the default negative prompt.
+    # Older receipts intentionally fail closed; their media is preserved.
+    payload = {"schema": "theama.eval-request.v2", "id": row["id"],
+               "prompt": row["prompt"], "model": args.model, "seed": args.seed,
+               "model_path": args.model_path, "no_offload": args.no_offload,
+               "spec": vars(spec), "negative_prompt": DEFAULT_NEGATIVE_PROMPT}
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                                      allow_nan=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def resume_ok(target, receipt, request_hash, fps, min_seconds):
@@ -86,12 +90,17 @@ def main() -> int:
                     help="keep the whole pipeline on GPU (fast, needs 40GB+ for A14B)")
     args = ap.parse_args()
 
+    spec = MODELS[args.model]
+    if spec.task == "i2v":
+        raise SystemExit(
+            "I2V eval needs conditioning frames; T2V eval set is text-only. "
+            "Use --model ti2v-5b (its TI2V weights run text-only) for now."
+        )
     rows = load_eval_set(Path(args.eval_set))
     if args.limit:
         rows = rows[: args.limit]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    spec = MODELS[args.model]
     expected_fps = spec.fps
     min_seconds = spec.native_seconds - 0.5
 
@@ -119,25 +128,15 @@ def main() -> int:
 
     pipe = None
     if pending:
-        from theama.inference.i2v import generate_frames_i2v, load_i2v_pipeline
         from theama.inference.t2v import generate_frames, load_pipeline, save_frames
 
-        is_i2v = spec.task == "i2v"
-        if is_i2v:
-            pipe, _ = load_i2v_pipeline(args.model, offload=not args.no_offload)
-        else:
-            pipe, _ = load_pipeline(
-                args.model, offload=not args.no_offload, model_path=args.model_path
-            )
+        pipe, _ = load_pipeline(
+            args.model, offload=not args.no_offload, model_path=args.model_path
+        )
 
     for row in pending:
         t0 = time.time()
         print(f"[gen ] {row['id']} ({row['category']}): {row['prompt'][:60]}...")
-        if spec.task == "i2v":
-            raise SystemExit(
-                "I2V eval needs conditioning frames; T2V eval set is text-only. "
-                "Use --model ti2v-5b (its TI2V weights run text-only) for now."
-            )
         frames = generate_frames(pipe, spec, row["prompt"], seed=args.seed)
         with tempfile.TemporaryDirectory() as tmp:
             save_frames(frames, tmp)

@@ -18,6 +18,7 @@ class ResumeTest(unittest.TestCase):
         spec = types.SimpleNamespace(fps=24, native_seconds=5, task='t2v')
         cfg = types.ModuleType('theama.inference.config')
         cfg.MODELS = {'ti2v-5b': spec, 't2v-a14b': spec}
+        cfg.DEFAULT_NEGATIVE_PROMPT = 'negative-v1'
         mux = types.ModuleType('theama.inference.mux')
         mux.mux_mp4 = lambda *a, **k: self.fail('unexpected generation')
         mux.probe_mp4 = lambda p: dict(video_codec='h264', fps=24, duration=5,
@@ -37,9 +38,11 @@ class ResumeTest(unittest.TestCase):
                 row = dict(id='case', prompt='original prompt', category='motion')
                 eval_set.write_text(json.dumps(row) + '\n')
                 manifest = root / 'manifest.jsonl'
-                request = ['case', 'original prompt', 'ti2v-5b', 42, None, False, 24, 5]
-                digest = hashlib.sha256(json.dumps(request, ensure_ascii=False,
-                    separators=(',', ':')).encode()).hexdigest()
+                request = dict(schema='theama.eval-request.v2', id='case', prompt='original prompt',
+                               model='ti2v-5b', seed=42, model_path=None, no_offload=False,
+                               spec=vars(spec), negative_prompt='negative-v1')
+                digest = hashlib.sha256(json.dumps(request, ensure_ascii=False, sort_keys=True,
+                    allow_nan=False, separators=(',', ':')).encode()).hexdigest()
                 record = dict(id='case', request_sha256=digest,
                               media_sha256=hashlib.sha256(media.read_bytes()).hexdigest())
                 def run(extra=()):
