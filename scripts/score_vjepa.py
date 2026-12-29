@@ -8,8 +8,9 @@
         --vjepa-repo /workspace/vjepa2 --checkpoint /workspace/vjepa2_1_vitg_384.pt
 
 Writes <videos>/scores.vjepa.jsonl in the scores.jsonl row format. Scored
-clips are skipped on a re-run and failed ones are retried. Exit code 1 when any
-clip failed. The scores are diagnostic until validate_scorer.py passes.
+clips are skipped on a re-run while their bytes and prompt are unchanged; rows
+for replaced clips move to scores.vjepa.stale.jsonl. Failed clips are retried.
+Exit code 1 when any clip failed. The scores are diagnostic until validate_scorer.py passes.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from score_eval_set import collect  # noqa: E402
 
+from theama.reward.media import file_sha256  # noqa: E402
 from theama.reward.score import load_successful_scores, summarize_scores  # noqa: E402
 from theama.reward.vjepa import (  # noqa: E402
     VARIANTS,
@@ -77,6 +79,23 @@ def main() -> int:
             print(f"{out} holds scores from other settings, weights or code; use another --out",
                   file=sys.stderr)
             return 1
+    # A stored score counts only for the same bytes and the same prompt.
+    digests = {}
+    for _, video, _ in items:
+        digests[video] = file_sha256(video)
+    current = {(pid, video, prompt, digests[video]) for pid, video, prompt in items}
+    stale = {
+        video: row for video, row in kept.items()
+        if video in digests
+        and (row["prompt_id"], video, row["prompt"], row.get("video_sha256")) not in current
+    }
+    if stale:
+        history = out.with_name(out.stem + ".stale.jsonl")
+        with history.open("a", encoding="utf-8") as fh:
+            for row in stale.values():
+                fh.write(json.dumps(row) + "\n")
+        print(f"{len(stale)} clip(s) or prompt(s) changed, scoring again; old rows -> {history}")
+        kept = {video: row for video, row in kept.items() if video not in stale}
     todo = [item for item in items if item[1] not in kept]
     print(f"{len(items)} clips matched, {len(todo)} to score, tag {tag}")
 
@@ -89,9 +108,12 @@ def main() -> int:
                 fh.write(json.dumps(row) + "\n")
             for prompt_id, video, prompt in todo:
                 row = {"prompt_id": prompt_id, "prompt": prompt, "video": video,
-                       "reward": tag}
+                       "video_sha256": digests[video], "reward": tag}
                 try:
-                    row.update(scorer.score(video, prompt).as_dict())
+                    result = scorer.score(video, prompt).as_dict()
+                    if file_sha256(video) != digests[video]:
+                        raise RuntimeError("clip changed while it was being scored")
+                    row.update(result)
                     print(f"{prompt_id} {Path(video).name}: {row['overall']:.4f}", flush=True)
                 except Exception as exc:  # one bad clip must not lose the run
                     row["error"] = f"{type(exc).__name__}: {exc}"

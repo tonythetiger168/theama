@@ -3,10 +3,10 @@
 """Check a scorer against human A/B choices (CPU). Exit 0 only when it passes.
 
     python scripts/validate_scorer.py --scores scores.vjepa.jsonl \
-        --labels labels.jsonl --out vjepa_validation.json
+        --labels labels.jsonl --manifest compare.manifest.json --out vjepa_validation.json
 
 The report is a record for people. make_pref_pairs.py does not trust it: give it
-the same two files and it repeats this check itself.
+the same three files and it repeats this check itself.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scores", required=True)
     ap.add_argument("--labels", required=True)
+    ap.add_argument("--manifest", required=True, help="compare.manifest.json")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -33,6 +34,7 @@ def main() -> int:
         report = validate_text(
             Path(args.scores).read_text(encoding="utf-8"),
             Path(args.labels).read_text(encoding="utf-8"),
+            Path(args.manifest).read_text(encoding="utf-8"),
         )
     except (OSError, ValueError, KeyError) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)

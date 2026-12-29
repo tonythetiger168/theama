@@ -66,7 +66,8 @@ V-JEPA 2.1 是**看影片的編碼器加預測器，不會產生像素**，所�
 |---|---|
 | `src/theama/reward/vjepa.py` | surprise（1 − cosine，越低越好）與動作量；`overall` = −surprise |
 | `scripts/score_vjepa.py` | 批次評分，可續跑，輸出 `scores.vjepa.jsonl` |
-| `scripts/make_compare_sheet.py` | 產生離線 A/B 比較頁，不顯示分數 |
+| `scripts/make_compare_sheet.py` | 產生離線 A/B 比較頁，不顯示分數；同時複製影片並凍結比較清單 |
+| `src/theama/reward/media.py` | 影片內容的 SHA-256 |
 | `scripts/validate_scorer.py` | 對照人工選擇，通過才 exit 0 |
 | `scripts/make_pref_pairs.py` | 用原始分數與標註自行重算驗證，不通過就拒收 V-JEPA 分數 |
 
@@ -83,7 +84,7 @@ V-JEPA 2.1 是**看影片的編碼器加預測器，不會產生像素**，所�
 的評分器在這裡只會拿 50%。
 
 ```bash
-# pod 上（花費需 Tony 核准）；VID 用絕對路徑，三支腳本要一致
+# pod 上（花費需 Tony 核准）
 VID=/workspace/dpo_out/candidates
 pip install timm
 git clone https://github.com/facebookresearch/vjepa2 /workspace/vjepa2
@@ -91,19 +92,29 @@ git -C /workspace/vjepa2 checkout 204698b45b3712590f06245fbfba32d3be539812
 wget -P /workspace https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitg_384.pt
 python scripts/score_vjepa.py --videos $VID --vjepa-repo /workspace/vjepa2 \
     --checkpoint /workspace/vjepa2_1_vitg_384.pt
-python scripts/make_compare_sheet.py --videos $VID     # 在 pod 上產生，路徑才對得上分數
+python scripts/make_compare_sheet.py --videos $VID     # 記下印出的 manifest SHA-256
 
-# 把整個 candidates 資料夾帶回電腦，開 compare.html 比較，下載 labels.jsonl
+# 把 compare.html、compare_media/、compare.manifest.json 帶回電腦，全部比較完再下載 labels.jsonl
 python scripts/validate_scorer.py --scores scores.vjepa.jsonl --labels labels.jsonl \
-    --out vjepa_validation.json
+    --manifest compare.manifest.json --out vjepa_validation.json
 
-# 通過後才能用於配對；這一步會重新計算，不看上面的報告
+# 通過後才能用於配對；這一步會重新計算，不看上面的報告，並核對影片檔內容，需在有影片的機器上跑
 python scripts/make_pref_pairs.py --scores scores.vjepa.jsonl --margin <依分佈設定> \
-    --validation-scores scores.vjepa.jsonl --validation-labels labels.jsonl --out pairs.jsonl
+    --validation-scores scores.vjepa.jsonl --validation-labels labels.jsonl \
+    --validation-manifest compare.manifest.json --out pairs.jsonl
 ```
 
 比較頁最後會重複 10 組並對調左右，用來量標註者前後是否一致；只列入報告，不算新證據。
-報告記錄分數檔與標註檔的 SHA-256。
+報告記錄分數檔、標註檔與比較清單的 SHA-256。
+
+**綁定影片內容，不靠檔名。** 分數與標註以「prompt + 影片 SHA-256」對應：
+
+- 同名檔案換了內容：重新評分，舊分數移到 `scores.vjepa.stale.jsonl`，舊標註不會套到新影片。
+- 檔案搬家但內容不變：分數與標註照樣有效。
+- 內容相同的影片只算一支，不管路徑或 prompt id。
+- 比較頁只播放 `compare_media/` 內以雜湊命名的副本；答案存在該清單版本底下。
+- 清單產生後不會被覆寫；標註必須來自同一版清單，而且每一組都要有答案。
+- 配對與 `encode_pairs.py` 編碼前都會重算影片雜湊，不符就停止。
 
 **標註只能用一次來驗收。** 預設設定在看到任何標註前就已固定，所以不需要另一組校準資料。
 若看過結果後才改設定，要換一批 prompt 重新標註，不能用同一批再驗收。這點靠紀律，程式不強制。
@@ -115,6 +126,9 @@ python scripts/make_pref_pairs.py --scores scores.vjepa.jsonl --margin <依分�
 - 只看畫面中央正方形，16:9 影片的左右兩側看不到。
 - 需要同 prompt 的多支候選。現有 50 支 M1 片段每題一支，不能用來驗證。以 A40 每支
   842 秒估計，20 題各 4 支（可組 120 對）約需 19 小時生成；P1a 本來也要生成候選。
+- 清單檔與標註檔都在操作者手上，程式無法證明清單早於標註產生。開始比較前，先把
+  manifest 的 SHA-256 貼到 PR 或 commit 留底。
+- 影片的 seed、模型與來源沒有寫進分數；要等生成端提供可靠的收據（見 PR #28）。
 - `make_pref_pairs.py` 的 `--margin` 預設 0.5 是給 VideoReward 的；surprise 的差距小得多，
   驗證通過後要依實際分佈另設。
 

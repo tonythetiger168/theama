@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """V-JEPA 2.1 scorer + human-pair validation (CPU, tiny fake models)."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -107,6 +108,10 @@ def test_load_frames_crops_without_padding(tmp_path):
 TAG = "vjepa21_test"
 
 
+def _sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def _data(n, scorer):
     """n pairs; the human winner alternates between more and less motion."""
     scores, labels = [], []
@@ -114,10 +119,28 @@ def _data(n, scorer):
         win_motion, lose_motion = (0.4, 0.2) if i % 2 else (0.2, 0.4)
         a, b = f"p{i}/a.mp4", f"p{i}/b.mp4"
         for video, motion, won in ((a, win_motion, True), (b, lose_motion, False)):
-            scores.append({"prompt_id": f"p{i}", "prompt": f"x {i}", "video": video, "reward": TAG,
+            scores.append({"prompt_id": f"p{i}", "prompt": f"x {i}", "video": video,
+                           "video_sha256": _sha(video), "reward": TAG,
                            "overall": scorer(motion, won), "dims": {"motion": motion}})
-        labels.append({"prompt_id": f"p{i}", "video_a": a, "video_b": b, "choice": "a"})
+        labels.append({"prompt_id": f"p{i}", "prompt": f"x {i}", "video_a": a, "video_b": b,
+                       "sha256_a": _sha(a), "sha256_b": _sha(b), "choice": "a"})
     return scores, labels
+
+
+def _set_prompt(scores, labels, i, prompt):
+    for row in (*scores[2 * i : 2 * i + 2], labels[i]):
+        row["prompt"] = prompt
+
+
+def _swap(row, choice):
+    return {**row, "sha256_a": row["sha256_b"], "sha256_b": row["sha256_a"], "choice": choice}
+
+
+def _freeze(labels):
+    """Manifest text for these pairs, and the labels.jsonl text tied to it."""
+    text = json.dumps({"pairs": [{k: v for k, v in r.items() if k != "choice"} for r in labels]})
+    rows = [{**r, "manifest_sha256": _sha(text)} for r in labels]
+    return text, "\n".join(map(json.dumps, rows))
 
 
 def test_good_scorer_passes_and_small_sample_does_not():
@@ -143,28 +166,62 @@ def test_equal_scores_are_misses_and_missing_scores_block():
     assert report["missing_scores"] == 1 and not report["passed"]
 
 
-def test_parse_labels_rejects_bad_rows():
-    row = {"prompt_id": "p", "video_a": "a", "video_b": "b", "choice": "a"}
-    flipped = {**row, "video_a": "b", "video_b": "a"}
-    assert len(hp.parse_labels(json.dumps(row) + "\n\n")) == 1
-    assert len(hp.parse_labels(json.dumps(row) + "\n" + json.dumps(flipped))) == 2
-    for bad in (json.dumps({**row, "choice": "c"}), "{", "[]",
-                json.dumps(row) + "\n" + json.dumps(row)):
+def test_labels_must_match_the_frozen_manifest():
+    _, labels = _data(3, lambda m, won: 0.0)
+    labels.append(_swap(labels[0], "b"))
+    manifest, text = _freeze(labels)
+    assert len(hp.parse_labels(text + "\n\n", manifest)) == 4
+    rows = [json.loads(x) for x in text.splitlines()]
+
+    def broken(**change):
+        return "\n".join(map(json.dumps, [{**rows[0], **change}, *rows[1:]]))
+
+    without_digest = {k: v for k, v in rows[0].items() if k != "sha256_a"}
+    for bad in (
+        broken(choice="c"),
+        broken(sha256_a=_sha("replaced clip")),
+        broken(sha256_a="abc"),
+        broken(sha256_a=rows[0]["sha256_b"]),
+        broken(prompt="edited prompt"),
+        broken(manifest_sha256=_sha("other")),
+        "\n".join(map(json.dumps, [without_digest, *rows[1:]])),
+        "\n".join(map(json.dumps, rows[1:])),  # one pair left out
+        text + "\n" + json.dumps(rows[0]),  # one pair judged twice
+        "{", "[]",
+    ):
         with pytest.raises(ValueError):
-            hp.parse_labels(bad)
+            hp.parse_labels(bad, manifest)
+    with pytest.raises(ValueError):
+        hp.parse_labels(text, manifest + " ")
+
+
+def test_join_uses_bytes_and_prompt_not_path():
+    scores, labels = _data(100, lambda m, won: float(won))
+    for row in scores:
+        row["video"] = "/moved/" + row["video"]
+    assert hp.evaluate(scores, labels, TAG)["passed"]
+    for field, value in (("video_sha256", _sha("new bytes")), ("prompt", "edited")):
+        changed = [{**scores[0], field: value}, *scores[1:]]
+        report = hp.evaluate(changed, labels, TAG)
+        assert report["missing_scores"] == 1 and not report["passed"]
 
 
 def test_sample_pairs_same_prompt_unique_and_reproducible():
-    items = [(f"p{p}", f"p{p}/{c}.mp4", f"prompt {p}") for p in range(5) for c in range(4)]
+    items = [(f"p{p}", f"p{p}/{c}.mp4", f"prompt {p}", _sha(f"{p}{c}"))
+             for p in range(5) for c in range(4)]
     pairs = hp.sample_pairs(items, 20, seed=1)
     assert pairs == hp.sample_pairs(items, 20, seed=1)
     assert len({frozenset((p["video_a"], p["video_b"])) for p in pairs}) == 20
     assert all(p["video_a"].split("/")[0] == p["video_b"].split("/")[0] for p in pairs)
     assert len(hp.sample_pairs(items, 999)) == 30
+    # The same bytes under a new path, or under another prompt, add nothing.
+    copies = [("p0", "p0/copy.mp4", "prompt 0", _sha("00")),
+              ("p1", "p1/copy.mp4", "prompt 1", _sha("00"))]
+    assert len(hp.sample_pairs(items + copies, 999)) == 30
 
 
 def test_page_escapes_prompt():
-    page = hp.render_page([{"prompt": "</script><b>"}], "k")
+    page = hp.render_page([{"prompt": "</script><b>"}], "k", "m")
     assert page.count("</script>") == 1
 
 
@@ -181,26 +238,48 @@ def test_pref_pairs_refuse_vjepa_until_validated(tmp_path, monkeypatch):
     import validate_scorer
 
     scores, labels = _data(100, lambda m, won: float(won))
-    s, lab, rep, out = (tmp_path / n for n in ("s.jsonl", "l.jsonl", "r.json", "p.jsonl"))
+    for row in scores:  # real files, because pairing re-hashes them
+        path = tmp_path / row["video"]
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(row["video"])
+        row["video"] = str(path)
+    s, lab, man, rep, out = (tmp_path / n for n in ("s", "l", "m", "r", "p"))
     s.write_text("\n".join(map(json.dumps, scores)))
     base = ("--scores", s, "--out", out)
-    human = ("--validation-scores", s, "--validation-labels", lab)
+    human = ("--validation-scores", s, "--validation-labels", lab, "--validation-manifest", man)
+    check = ("--scores", s, "--labels", lab, "--manifest", man, "--out", rep)
     assert _run(monkeypatch, make_pref_pairs, *base) == 1
 
-    lab.write_text("\n".join(map(json.dumps, labels[:50])))
-    check = ("--scores", s, "--labels", lab, "--out", rep)
+    def judge(rows):
+        manifest, text = _freeze(rows)
+        man.write_text(manifest)
+        lab.write_text(text)
+
+    judge(labels[:50])
     assert _run(monkeypatch, validate_scorer, *check) == 1
     assert _run(monkeypatch, make_pref_pairs, *base, *human) == 1
     assert not out.exists()
 
-    lab.write_text("\n".join(map(json.dumps, labels)))
+    judge(labels)
+    assert _run(monkeypatch, make_pref_pairs, *base, *human[:4]) == 1
     assert _run(monkeypatch, validate_scorer, *check) == 0
-    assert len(json.loads(rep.read_text())["labels_sha256"]) == 64
+    assert json.loads(rep.read_text())["manifest_sha256"] == _sha(man.read_text())
     assert _run(monkeypatch, make_pref_pairs, *base, *human) == 0
+    pair = json.loads(out.read_text().splitlines()[0])
+    assert pair["win_sha256"] == _sha("p0/a.mp4")
     # Validation of one version does not clear scores made by another.
     other = tmp_path / "other.jsonl"
     other.write_text("\n".join(json.dumps({**r, "reward": TAG + "_new"}) for r in scores))
     assert _run(monkeypatch, make_pref_pairs, "--scores", other, "--out", out, *human) == 1
+    # Replacing a clip in place blocks pairing, and blocks encoding older pairs.
+    Path(scores[0]["video"]).write_text("other bytes")
+    out2 = tmp_path / "second.jsonl"
+    assert _run(monkeypatch, make_pref_pairs, "--scores", s, "--out", out2, *human) == 1
+    assert not out2.exists()
+    import encode_pairs
+
+    assert _run(monkeypatch, encode_pairs, "--pairs", out, "--out", tmp_path / "lat") == 1
+    assert not (tmp_path / "lat").exists()
 
 
 def test_tag_follows_weights_and_code(tmp_path, monkeypatch):
@@ -220,8 +299,8 @@ def test_tag_follows_weights_and_code(tmp_path, monkeypatch):
 
 def test_many_pairs_from_few_prompts_do_not_pass():
     scores, labels = _data(120, lambda m, won: float(won))
-    for i, row in enumerate(scores):
-        row["prompt"] = f"x {i // 2 % 5}"  # five sources under 120 ids
+    for i in range(120):
+        _set_prompt(scores, labels, i, f"x {i % 5}")  # five sources under 120 ids
     report = hp.evaluate(scores, labels, TAG)
     assert report["independent_prompts"] == 5 and not report["passed"]
 
@@ -232,9 +311,9 @@ def test_interval_blocks_results_carried_by_a_few_prompts():
     scores, labels = _data(210, lambda m, won: float(won))
     for i in range(210):
         group = i // 2 % 21
-        for row in scores[2 * i : 2 * i + 2]:
-            row["prompt"] = f"x {group}"
-            if group >= 14:
+        _set_prompt(scores, labels, i, f"x {group}")
+        if group >= 14:
+            for row in scores[2 * i : 2 * i + 2]:
                 row["overall"] *= -1
     report = hp.evaluate(scores, labels, TAG)
     assert report["motion_balanced_accuracy"] == pytest.approx(2 / 3)
@@ -243,62 +322,185 @@ def test_interval_blocks_results_carried_by_a_few_prompts():
 
 def test_repeats_measure_consistency_without_adding_evidence():
     scores, labels = _data(100, lambda m, won: float(won))
-    swapped = [{**r, "video_a": r["video_b"], "video_b": r["video_a"]} for r in labels[:4]]
-    again = [{**r, "choice": c} for r, c in zip(swapped, ("b", "b", "b", "a"))]
+    again = [_swap(r, c) for r, c in zip(labels[:4], ("b", "b", "b", "a"))]
     report = hp.evaluate(scores, labels + again, TAG)
     assert report["pairs"] == 100
     assert (report["repeat_pairs"], report["repeat_agreement"]) == (4, 0.75)
     assert hp.add_repeats(labels, 3)[100]["video_a"].endswith("b.mp4")
 
 
-def test_score_cli_retries_failures_and_resumes(tmp_path, monkeypatch):
+class FakeScorer:
+    """Stands in for the model; the score depends only on the clip's bytes."""
+
+    seen: list = []
+    broken: set = set()
+
+    def __init__(self, *args):
+        pass
+
+    def load(self):
+        pass
+
+    def score(self, video, prompt):
+        self.seen.append(Path(video).name)
+        if Path(video).name in self.broken:
+            raise RuntimeError("boom")
+        value = hashlib.sha256(Path(video).read_bytes()).digest()[0] / 256
+        return vjepa.ScoreResult(-value, {"surprise": value, "motion": value})
+
+
+@pytest.fixture
+def clips(tmp_path, monkeypatch):
+    """One prompt with two clips, and a function that scores them."""
     import score_vjepa
 
-    prompts = tmp_path / "prompts.jsonl"
+    prompts, ckpt, videos = tmp_path / "prompts.jsonl", tmp_path / "w.pt", tmp_path / "v"
     prompts.write_text(json.dumps({"id": "p1", "prompt": "x"}))
-    videos = tmp_path / "v"
+    ckpt.write_bytes(b"weights")
     (videos / "p1").mkdir(parents=True)
     for name in ("a.mp4", "b.mp4"):
-        (videos / "p1" / name).touch()
-    ckpt = tmp_path / "w.pt"
-    ckpt.write_bytes(b"weights")
-    seen, broken = [], {"b.mp4"}
+        (videos / "p1" / name).write_text(name)
+    monkeypatch.setattr(FakeScorer, "seen", [])
+    monkeypatch.setattr(FakeScorer, "broken", set())
+    monkeypatch.setattr(score_vjepa, "VJEPAScorer", FakeScorer)
 
-    class Fake:
-        def __init__(self, *a):
-            pass
+    def score(*extra):
+        return _run(monkeypatch, score_vjepa, "--videos", videos, "--prompts", prompts,
+                    "--vjepa-repo", "r", "--checkpoint", ckpt, *extra)
 
-        def load(self):
-            pass
+    return videos, prompts, score
 
-        def score(self, video, prompt):
-            seen.append(Path(video).name)
-            if Path(video).name in broken:
-                raise RuntimeError("boom")
-            return vjepa.ScoreResult(-0.5, {"surprise": 0.5, "motion": 0.1})
 
-    monkeypatch.setattr(score_vjepa, "VJEPAScorer", Fake)
-    argv = ("--videos", videos, "--prompts", prompts, "--vjepa-repo", "r",
-            "--checkpoint", ckpt)
-    assert _run(monkeypatch, score_vjepa, *argv) == 1
-    broken.clear()
-    assert _run(monkeypatch, score_vjepa, *argv) == 0
-    assert seen == ["a.mp4", "b.mp4", "b.mp4"]
-    rows = [json.loads(x) for x in (videos / "scores.vjepa.jsonl").read_text().splitlines()]
+def _rows(path):
+    return [json.loads(x) for x in path.read_text().splitlines()]
+
+
+def test_score_cli_retries_failures_and_resumes(clips):
+    videos, _, score = clips
+    FakeScorer.broken.add("b.mp4")
+    assert score() == 1
+    FakeScorer.broken.clear()
+    assert score() == 0
+    assert FakeScorer.seen == ["a.mp4", "b.mp4", "b.mp4"]
+    rows = _rows(videos / "scores.vjepa.jsonl")
     assert len(rows) == 2 and all("error" not in r for r in rows)
     # Other settings must not overwrite these scores.
-    assert _run(monkeypatch, score_vjepa, *argv, "--fps", "8") == 1
+    assert score("--fps", "8") == 1
 
 
-def test_compare_sheet_cli(tmp_path, monkeypatch):
+def test_score_cli_rescores_replaced_clip_and_keeps_history(clips):
+    videos, prompts, score = clips
+    out, stale = videos / "scores.vjepa.jsonl", videos / "scores.vjepa.stale.jsonl"
+    assert score() == 0
+    old = {Path(r["video"]).name: r for r in _rows(out)}
+    clip = videos / "p1" / "a.mp4"
+    clip.write_text("a.mp4")  # same bytes written again: nothing to do
+    assert score() == 0
+    assert FakeScorer.seen == ["a.mp4", "b.mp4"] and not stale.exists()
+
+    clip.write_text("replaced")
+    assert score() == 0
+    assert FakeScorer.seen[2:] == ["a.mp4"]
+    new = {Path(r["video"]).name: r for r in _rows(out)}
+    assert new["a.mp4"]["video_sha256"] == _sha("replaced")
+    assert new["a.mp4"]["overall"] != old["a.mp4"]["overall"]
+    assert new["b.mp4"] == old["b.mp4"]
+    assert _rows(stale) == [old["a.mp4"]]
+
+    prompts.write_text(json.dumps({"id": "p1", "prompt": "edited"}))
+    assert score() == 0
+    assert FakeScorer.seen[3:] == ["a.mp4", "b.mp4"]
+
+
+def test_score_cli_rejects_clip_replaced_while_scoring(clips, monkeypatch):
+    videos, _, score = clips
+    real = FakeScorer.score
+
+    def swap(self, video, prompt):
+        result = real(self, video, prompt)
+        Path(video).write_text("swapped " + video)
+        return result
+
+    monkeypatch.setattr(FakeScorer, "score", swap)
+    assert score() == 1
+    assert all("changed while" in r["error"] for r in _rows(videos / "scores.vjepa.jsonl"))
+
+
+def _sheet(monkeypatch, videos, prompts, *extra):
     import make_compare_sheet
 
-    prompts = tmp_path / "prompts.jsonl"
-    prompts.write_text(json.dumps({"id": "p1", "prompt": "x"}))
-    argv = ("--videos", tmp_path, "--prompts", prompts)
-    assert _run(monkeypatch, make_compare_sheet, *argv) == 1
-    (tmp_path / "p1").mkdir()
-    for name in ("a #1.mp4", "b.mp4"):
-        (tmp_path / "p1" / name).touch()
-    assert _run(monkeypatch, make_compare_sheet, *argv) == 0
-    assert "p1/a%20%231.mp4" in (tmp_path / "compare.html").read_text()
+    return _run(monkeypatch, make_compare_sheet, "--videos", videos, "--prompts", prompts, *extra)
+
+
+def test_compare_sheet_freezes_clips(clips, monkeypatch):
+    videos, prompts, _ = clips
+    (videos / "p1" / "copy.mp4").write_text("a.mp4")  # duplicate bytes
+    assert _sheet(monkeypatch, videos, prompts, "--repeats", "0", "--count", "9") == 0
+    manifest = videos / "compare.manifest.json"
+    (pair,) = json.loads(manifest.read_text())["pairs"]
+    assert {pair["sha256_a"], pair["sha256_b"]} == {_sha("a.mp4"), _sha("b.mp4")}
+    assert _sha(manifest.read_text()) in (videos / "compare.html").read_text()
+    (videos / "p1" / "a.mp4").write_text("replaced")
+    assert (videos / "compare_media" / f"{_sha('a.mp4')}.mp4").read_text() == "a.mp4"
+    # A frozen holdout is never overwritten.
+    before = manifest.read_text()
+    assert _sheet(monkeypatch, videos, prompts) == 1
+    assert manifest.read_text() == before
+
+
+def test_compare_sheet_needs_two_different_clips(clips, monkeypatch):
+    videos, prompts, _ = clips
+    (videos / "p1" / "b.mp4").write_text("a.mp4")
+    assert _sheet(monkeypatch, videos, prompts) == 1
+
+
+def _browser_available():
+    if not shutil.which("node") or not shutil.which("ffmpeg"):
+        return False
+    probe = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True)
+    return probe.returncode == 0
+
+
+@pytest.mark.skipif(not _browser_available(), reason="node playwright or ffmpeg missing")
+def test_replaced_clip_never_meets_old_answers_in_browser(clips, monkeypatch, tmp_path):
+    """Real page, real localStorage: score, judge, replace a clip in place."""
+    videos, prompts, score = clips
+
+    def clip(name, color):
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color={color}:s=64x64:d=0.5",
+             "-c:v", "libvpx", "-f", "webm", str(videos / "p1" / name)], check=True)
+
+    def judge(page, labels, *choices):
+        done = subprocess.run(
+            ["node", str(ROOT / "tests" / "compare_page.cjs"), str(tmp_path / "profile"),
+             str(page), str(labels), *choices], capture_output=True, text=True, check=True)
+        return json.loads(done.stdout)
+
+    clip("a.mp4", "red")
+    clip("b.mp4", "blue")
+    assert score() == 0
+    assert _sheet(monkeypatch, videos, prompts, "--repeats", "1") == 0
+    labels = tmp_path / "labels.jsonl"
+    first = judge(videos / "compare.html", labels, "a", "b")
+    assert first == {"answered_before": 0, "played": True, "answered_after_reload": 2}
+
+    def check(sheet="compare"):
+        return hp.validate_text((videos / "scores.vjepa.jsonl").read_text(), labels.read_text(),
+                                (videos / f"{sheet}.manifest.json").read_text())
+
+    report = check()
+    assert (report["missing_scores"], report["pairs"], report["repeat_agreement"]) == (0, 1, 1.0)
+
+    clip("a.mp4", "green")  # same path, new bytes
+    assert score() == 0
+    assert check()["missing_scores"] == 1  # the old answer does not reach the new clip
+    # The old page still plays the clips that were judged, with its own answers.
+    assert judge(videos / "compare.html", labels)["answered_before"] == 2
+    # A new sheet starts empty in the same browser profile.
+    out = videos / "second.html"
+    assert _sheet(monkeypatch, videos, prompts, "--repeats", "1", "--out", out) == 0
+    assert judge(out, labels, "a", "b")["answered_before"] == 0
+    assert check("second")["missing_scores"] == 0
+    with pytest.raises(ValueError):
+        check("compare")
