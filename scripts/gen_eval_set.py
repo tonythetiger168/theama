@@ -8,14 +8,15 @@ Local GPU usage:
     python scripts/gen_eval_set.py --model ti2v-5b --out eval_out/ti2v-5b
     python scripts/gen_eval_set.py --model t2v-a14b --out eval_out/t2v-a14b
 
-Resumable: existing probe-valid MP4s in --out are skipped, so a crashed run
-continues where it stopped. Exit code is nonzero unless every prompt in the
-eval set produced a probe-valid MP4.
+Resumable: only receipt-bound, probe-valid MP4s are skipped.
+Unverified existing outputs are preserved; use a fresh output directory.
+Run one writer per output directory.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -47,6 +48,31 @@ def probe_ok(info: dict, fps: float, min_seconds: float) -> bool:
     )
 
 
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def request_sha256(row: dict, args: argparse.Namespace, spec) -> str:
+    payload = [row["id"], row["prompt"], args.model, args.seed,
+               args.model_path, args.no_offload, spec.fps, spec.native_seconds]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def resume_ok(target, receipt, request_hash, fps, min_seconds):
+    if not isinstance(receipt, dict) or receipt.get("request_sha256") != request_hash:
+        return False
+    try:
+        return (receipt.get("media_sha256") == file_sha256(target)
+                and probe_ok(probe_mp4(target), fps, min_seconds))
+    except Exception:
+        return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="ti2v-5b", choices=sorted(MODELS))
@@ -69,17 +95,26 @@ def main() -> int:
     expected_fps = spec.fps
     min_seconds = spec.native_seconds - 0.5
 
+    manifest_path = out_dir / "manifest.jsonl"
+    receipts = {}
+    if manifest_path.exists():
+        for rec in load_eval_set(manifest_path):
+            if rec["id"] in receipts:
+                raise SystemExit("Duplicate manifest ID; use a fresh output directory.")
+            receipts[rec["id"]] = rec
+    if not rows or len({row["id"] for row in rows}) != len(rows):
+        raise SystemExit("Empty eval set or duplicate case ID.")
+
     pending = []
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
-        if target.exists():
-            try:
-                if probe_ok(probe_mp4(target), expected_fps, min_seconds):
-                    print(f"[skip] {row['id']} already OK")
-                    continue
-            except Exception:
-                pass
-            target.unlink()
+        if target.exists() or row["id"] in receipts:
+            if resume_ok(target, receipts.get(row["id"]),
+                         request_sha256(row, args, spec), expected_fps, min_seconds):
+                print(f"[skip] {row['id']} already OK")
+                continue
+            raise SystemExit(f"Unverified existing output for {row['id']}; "
+                             "preserved; use a fresh output directory.")
         pending.append(row)
 
     pipe = None
@@ -95,7 +130,6 @@ def main() -> int:
                 args.model, offload=not args.no_offload, model_path=args.model_path
             )
 
-    manifest_path = out_dir / "manifest.jsonl"
     for row in pending:
         t0 = time.time()
         print(f"[gen ] {row['id']} ({row['category']}): {row['prompt'][:60]}...")
@@ -113,11 +147,14 @@ def main() -> int:
             "id": row["id"],
             "model": args.model,
             "seed": args.seed,
+            "request_sha256": request_sha256(row, args, spec),
+            "media_sha256": file_sha256(target),
             "seconds_wall": round(time.time() - t0, 1),
             "probe": probe_mp4(target),
         }
         with manifest_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        receipts[row["id"]] = rec
         print(f"[ ok ] {row['id']} -> {target.name} "
               f"({rec['seconds_wall']}s, {rec['probe']['duration']:.2f}s)")
 
@@ -125,10 +162,8 @@ def main() -> int:
     failed = []
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
-        try:
-            if not probe_ok(probe_mp4(target), expected_fps, min_seconds):
-                failed.append(row["id"])
-        except Exception:
+        if not resume_ok(target, receipts.get(row["id"]),
+                         request_sha256(row, args, spec), expected_fps, min_seconds):
             failed.append(row["id"])
     summary = {
         "model": args.model,
