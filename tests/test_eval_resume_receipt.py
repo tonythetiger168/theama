@@ -45,7 +45,8 @@ class ResumeTest(unittest.TestCase):
                 digest = hashlib.sha256(json.dumps(request, ensure_ascii=False, sort_keys=True,
                     allow_nan=False, separators=(',', ':')).encode()).hexdigest()
                 record = dict(id='case', request_sha256=digest,
-                              media_sha256=hashlib.sha256(media.read_bytes()).hexdigest())
+                              media_sha256=hashlib.sha256(media.read_bytes()).hexdigest(),
+                              audio_source='synthetic_silence', av_sync_verified=False)
                 def run(extra=()):
                     with patch.object(sys, 'argv', [str(SCRIPT), '--out', d,
                                       '--eval-set', str(eval_set), *extra]):

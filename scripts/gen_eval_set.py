@@ -95,6 +95,9 @@ def request_sha256(row: dict, args: argparse.Namespace, spec) -> str:
 def resume_ok(target, receipt, request_hash, spec):
     if not isinstance(receipt, dict) or receipt.get("request_sha256") != request_hash:
         return False
+    if (receipt.get("audio_source") != "synthetic_silence"
+            or receipt.get("av_sync_verified") is not False):
+        return False
     try:
         return (receipt.get("media_sha256") == file_sha256(target)
                 and probe_model_ok(probe_mp4(target), spec))
@@ -176,6 +179,9 @@ def main() -> int:
             "seed": args.seed,
             "request_sha256": request_sha256(row, args, spec),
             "media_sha256": file_sha256(target),
+            # M1 mux creates silent AAC; a valid container is not event-level AV sync.
+            "audio_source": "synthetic_silence",
+            "av_sync_verified": False,
             "seconds_wall": round(time.time() - t0, 1),
             "probe": probe,
         }
@@ -197,6 +203,8 @@ def main() -> int:
         "total": len(rows),
         "ok": len(rows) - len(failed),
         "failed": failed,
+        "validation_scope": "media_format_only",
+        "av_sync_verified": False,
     }
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"

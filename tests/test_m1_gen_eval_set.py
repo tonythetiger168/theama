@@ -157,7 +157,8 @@ def _write_receipts(out_dir: Path) -> None:
     for row in ROWS:
         target = out_dir / f"{row['id']}.mp4"
         receipts.append(dict(id=row["id"], media_sha256=ge.file_sha256(target),
-                             request_sha256=ge.request_sha256(row, args, ge.MODELS[args.model])))
+                             request_sha256=ge.request_sha256(row, args, ge.MODELS[args.model]),
+                             audio_source="synthetic_silence", av_sync_verified=False))
     (out_dir / "manifest.jsonl").write_text(
         "".join(json.dumps(rec) + "\n" for rec in receipts), encoding="utf-8")
 
@@ -175,7 +176,8 @@ def test_resume_skips_all_valid_without_loading_pipeline(monkeypatch, tmp_path, 
     assert calls["load"] == 0 and calls["gen"] == [] and calls["mux"] == []
     assert (out_dir / "manifest.jsonl").read_bytes() == manifest_before
     summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
-    assert summary == {"model": "ti2v-5b", "total": 2, "ok": 2, "failed": []}
+    assert summary == {"model": "ti2v-5b", "total": 2, "ok": 2, "failed": [],
+                       "validation_scope": "media_format_only", "av_sync_verified": False}
     assert "[skip] p01" in capsys.readouterr().out
 
 
