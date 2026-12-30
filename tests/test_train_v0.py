@@ -157,7 +157,7 @@ def _lifecycle(tmp_path):
 def test_pod_is_deleted_when_a_step_fails(tmp_path):
     assert "remove pod pod123" in _run(tmp_path, python3="exit 1")
     assert "THEAMA_V0_FAILED" in _lifecycle(tmp_path)
-    assert (tmp_path / "ws" / "pub" / "theama_v0.tgz").stat().st_size > 0  # logs saved first
+    assert (tmp_path / "ws" / "theama_v0_pub" / "theama_v0.tgz").stat().st_size > 0  # logs saved first
 
 
 @needs_bash
