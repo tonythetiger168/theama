@@ -14,7 +14,7 @@
 # outside footage is used. Prompts: eval/dpo_train_v0.jsonl. The 50 prompts in
 # eval/t2v_v1.jsonl are only used for the comparison.
 #
-# Results: $WORKSPACE/theama_v0/, archived to $WORKSPACE/pub/theama_v0.tgz.
+# Results: $WORKSPACE/theama_v0/, archived to $WORKSPACE/theama_v0_pub/theama_v0.tgz.
 # Finished stages are skipped on a re-run.
 #
 # Cost control: the pod deletes itself when the script ends, pass or fail, and
@@ -67,19 +67,19 @@ delete_pod() {
 }
 
 archive() {
-  mkdir -p "$WORKSPACE/pub"
+  mkdir -p "$WORKSPACE/theama_v0_pub"
   # Latents are large and can be rebuilt. The originals stay on the volume, so
   # a failed archive must not keep a billed pod alive.
-  tar -czf "$WORKSPACE/pub/theama_v0.tgz" -C "$WORKSPACE" --exclude='latents' theama_v0 \
+  tar -czf "$WORKSPACE/theama_v0_pub/theama_v0.tgz" -C "$WORKSPACE" --exclude='latents' theama_v0 \
     || log "WARNING: archive failed; results are in $OUT on the volume"
 }
 
 serve() {
-  [[ -n "${THEAMA_FETCH_TOKEN:-}" && -f "$WORKSPACE/pub/theama_v0.tgz" ]] || return 0
+  [[ -n "${THEAMA_FETCH_TOKEN:-}" && -f "$WORKSPACE/theama_v0_pub/theama_v0.tgz" ]] || return 0
   local web
   web="$(mktemp -d)"
   mkdir "$web/$THEAMA_FETCH_TOKEN"
-  ln -s "$WORKSPACE/pub/theama_v0.tgz" "$web/$THEAMA_FETCH_TOKEN/theama_v0.tgz"
+  ln -s "$WORKSPACE/theama_v0_pub/theama_v0.tgz" "$web/$THEAMA_FETCH_TOKEN/theama_v0.tgz"
   echo ok > "$web/index.html"   # no directory listing, so the token is not shown
   log "serving the archive for ${THEAMA_SERVE_MINUTES:-30} min"
   timeout "$(( ${THEAMA_SERVE_MINUTES:-30} * 60 ))" \
