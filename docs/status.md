@@ -18,7 +18,7 @@ Last updated: 2026-12-30. This file is the single entry point for any agent
 | M7a CJK T2I eval | seed v1.2 (100 prompts) at acceptance-gate size; scorer script-split (zh-Hans gate / zh-Hant parallel stats); Ming-Image-0.1-Design third path plumbed as diagnostic-only; one-click generator `gen_cjk_images.py` resume-gate + per-prompt keep-mining CPU tests (a bad prompt no longer aborts a 100-prompt run); `score_cjk_text.py` main()-level CLI contract CPU tests (tesseract preflights / resume compaction / manifest provenance backfill, zero tesseract invocation); v1.3 paired-script seed `eval/cjk_t2i_v1_3.jsonl` (200 rows — the v1.2 hant block byte-preserved plus same-semantics hans pairs with symmetric `pair_of`, so one `score_cjk_text` run yields both script tracks) + structural CPU tests | **not run** (Qwen-Image-2512 / Z-Image Turbo repro) |
 | M3+ | stage-skeleton contract CPU tests landed (`extend_30s` num_segments ceil arithmetic / `upscale_4k` DEFAULT_STAGES order + exact params / `KeyframeSpec` defaults, three entry points pinned to NotImplementedError); implementation planned | — |
 
-As of 2026-12-30 the CPU suite stands at **764 passed, 1 skipped**; on 2026-12-07 it was 739 (manifest
+As of 2026-12-30 the CPU suite stands at **764 passed, 1 skipped** (before the later v0 script tests); on 2026-12-07 it was 739 (manifest
 annotation + review/calibration, `tests/test_m2_annotate.py`,
 `tests/test_m2_annotation_review.py`; the skip is the browser test when
 Python Playwright is absent; 718 on 2026-12-06 after the Seedance-lesson P0
@@ -249,7 +249,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
 
 ## Next steps (in order)
 
-0. **First Theama model (v0), waiting for Tony's GPU approval** (2026-12-30).
+0. **First Theama model (v0) trained 2026-12-30; it does not beat base Wan 2.2.**
+   A40, 10.5 h, about $6.2, pod deleted. 5 of 12 held-out prompts won, mean
+   reward -0.07; the curve points to overtraining after about step 60. Next,
+   needs a new approval: score the step 50 and 75 checkpoints.
    Division of work: Aevum renders videos, Theama only makes models. v0 is a
    preference LoRA on TI2V-5B trained on self-generated clips; one script runs
    it end to end: `scripts/runpod_train_v0.sh`. Status, cost, what is and is
