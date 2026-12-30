@@ -29,11 +29,18 @@ def main() -> int:
     ap.add_argument("--config", default=str(ROOT / "configs" / "dpo_ti2v_5b.yaml"))
     ap.add_argument("--pairs", required=True, help="pairs_latents.jsonl")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--model-path", default=None,
+                    help="local Diffusers checkout; default resolves the HF repo id")
+    ap.add_argument("--steps", type=int, default=None, help="override train.steps")
     args = ap.parse_args()
 
     import yaml
 
     cfg = yaml.safe_load(Path(args.config).read_text())["dpo"]
+    if args.model_path:
+        cfg["model_path"] = args.model_path
+    if args.steps:
+        cfg["train"]["steps"] = args.steps
 
     from theama.data.pair_latent_check import validate_pair_latents
 
@@ -63,7 +70,7 @@ def main() -> int:
 
     trainer = DPOWanTrainer(cfg)
     metrics = trainer.train(pairs, args.out)
-    print(json.dumps(metrics, indent=2))
+    print(json.dumps({k: v for k, v in metrics.items() if k != "curve"}, indent=2))
     return 0
 
 

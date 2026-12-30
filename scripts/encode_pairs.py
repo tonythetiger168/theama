@@ -70,6 +70,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pairs", required=True)
     ap.add_argument("--model", default="ti2v-5b")
+    ap.add_argument("--model-path", default=None,
+                    help="local Diffusers checkout; default resolves the HF repo id")
     ap.add_argument("--out", required=True)
     ap.add_argument("--smoke", action="store_true", help="encode only 2 pairs")
     ap.add_argument("--limit", type=int, default=None,
@@ -161,7 +163,9 @@ def main() -> int:
         from theama.inference.config import MODELS
 
         spec = MODELS[args.model]
-        pipe = WanPipeline.from_pretrained(spec.repo_id, torch_dtype=torch.bfloat16)
+        pipe = WanPipeline.from_pretrained(
+            args.model_path or spec.repo_id, torch_dtype=torch.bfloat16
+        )
         vae = pipe.vae.to("cuda", torch.float32)
 
         def encode_fn(video_path, dest):  # noqa: F811

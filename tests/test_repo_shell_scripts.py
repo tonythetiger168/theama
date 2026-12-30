@@ -30,6 +30,7 @@ EXPECTED = {
     "runpod_bootstrap.sh",
     "runpod_m1_eval.sh",
     "runpod_m2_smoke.sh",
+    "runpod_train_v0.sh",
 }
 
 SCRIPT_REF = re.compile(r"scripts/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|sh)")
@@ -41,7 +42,7 @@ def _shell_scripts():
 
 
 def test_expected_scripts_present():
-    # The known five must exist; the glob must not silently shrink to zero.
+    # The known entry points must exist; the glob must not silently shrink to zero.
     names = {p.name for p in _shell_scripts()}
     assert EXPECTED <= names
 

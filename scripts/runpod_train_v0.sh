@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# First Theama model, start to finish on one RunPod GPU (A40 48GB):
+# a preference LoRA on Wan 2.2 TI2V-5B, exported as one file for Aevum.
+#
+#   THEAMA_TRAIN_APPROVED=1 bash scripts/runpod_train_v0.sh [/workspace]
+#
+#   1. smoke   the whole chain once on 1 prompt, 2 clips, 2 training steps
+#   2. plan    measured speed -> how many prompts fit in the time left
+#   3. train   4 clips per prompt, VideoReward ranks them, LoRA-DPO
+#   4. compare 12 held-out prompts, same seeds, before vs after
+#
+# All training clips are rendered here by Wan 2.2 itself (Apache-2.0); no
+# outside footage is used. Prompts: eval/dpo_train_v0.jsonl. The 50 prompts in
+# eval/t2v_v1.jsonl are only used for the comparison.
+#
+# Results: $WORKSPACE/theama_v0/, archived to $WORKSPACE/pub/theama_v0.tgz.
+# Finished stages are skipped on a re-run.
+#
+# Cost control: the pod deletes itself when the script ends, pass or fail, and
+# at THEAMA_MAX_MINUTES (default 780) whatever is running; that limit survives a
+# container restart. Also set `terminateAfter` when creating the pod, because
+# this script can only act while its container is alive.
+# With THEAMA_FETCH_TOKEN set, a finished run first serves the archive for
+# THEAMA_SERVE_MINUTES (default 30) at port 8000: /<token>/theama_v0.tgz
+set -euo pipefail
+
+WORKSPACE="${1:-/workspace}"
+[[ "${THEAMA_TRAIN_APPROVED:-0}" == "1" ]] \
+  || { echo "ERROR: this run costs money; set THEAMA_TRAIN_APPROVED=1 once Tony approved it" >&2; exit 2; }
+MAX_MINUTES="${THEAMA_MAX_MINUTES:-780}"
+NAME="theama_wan22_5b_v0"
+CANDIDATES=4 EVAL_PROMPTS=12 STEPS=150 GRAD_ACCUM=4 MAX_PROMPTS=40
+CLIP=(--width 832 --height 480 --seconds 3.3 --steps 30)
+
+mkdir -p "$WORKSPACE"
+WORKSPACE="$(cd "$WORKSPACE" && pwd)"
+REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$WORKSPACE/theama_v0"
+LOGS="$OUT/logs"
+WAN="$WORKSPACE/checkpoints/wan2.2/ti2v-5b"
+REWARD="${THEAMA_REWARD_DIR:-/root/videoreward}"   # container disk: 12 GB, not worth volume space
+ENVS="${THEAMA_ENV_DIR:-/root/theama-envs}"
+PY="$ENVS/train/bin/python"
+mkdir -p "$LOGS" "$WAN" "$REWARD" "$ENVS"
+cd "$REPO_ROOT"
+log() { echo "==> $(date -u +%FT%TZ) $*" | tee -a "$LOGS/lifecycle.log"; }
+
+delete_pod() {
+  log "deleting pod: $1"
+  if [[ "${THEAMA_KEEP_POD:-0}" == "1" || -z "${RUNPOD_POD_ID:-}" ]]; then
+    echo "pod NOT deleted (THEAMA_KEEP_POD=1 or not on RunPod)" >&2
+    return 0
+  fi
+  sync
+  # Success kills this container, so reaching the sleep means it did not work yet.
+  while true; do
+    runpodctl remove pod "$RUNPOD_POD_ID" || runpodctl pod delete "$RUNPOD_POD_ID" \
+      || curl -sS -m 30 https://api.runpod.io/graphql \
+        -H 'content-type: application/json' \
+        -H "Authorization: Bearer ${RUNPOD_API_KEY:-}" \
+        -d "{\"query\":\"mutation{podTerminate(input:{podId:\\\"$RUNPOD_POD_ID\\\"})}\"}" \
+      || true
+    sleep 30
+    echo "WARNING: pod still running after a delete request; retrying" >&2
+  done
+}
+
+archive() {
+  mkdir -p "$WORKSPACE/pub"
+  # Latents are large and can be rebuilt. The originals stay on the volume, so
+  # a failed archive must not keep a billed pod alive.
+  tar -czf "$WORKSPACE/pub/theama_v0.tgz" -C "$WORKSPACE" --exclude='latents' theama_v0 \
+    || log "WARNING: archive failed; results are in $OUT on the volume"
+}
+
+serve() {
+  [[ -n "${THEAMA_FETCH_TOKEN:-}" && -f "$WORKSPACE/pub/theama_v0.tgz" ]] || return 0
+  local web
+  web="$(mktemp -d)"
+  mkdir "$web/$THEAMA_FETCH_TOKEN"
+  ln -s "$WORKSPACE/pub/theama_v0.tgz" "$web/$THEAMA_FETCH_TOKEN/theama_v0.tgz"
+  echo ok > "$web/index.html"   # no directory listing, so the token is not shown
+  log "serving the archive for ${THEAMA_SERVE_MINUTES:-30} min"
+  timeout "$(( ${THEAMA_SERVE_MINUTES:-30} * 60 ))" \
+    python3 -m http.server 8000 --directory "$web" >/dev/null 2>&1 || true
+}
+
+STAMP="$OUT/.started-${RUNPOD_POD_ID:-local-$$}"
+[[ -f "$STAMP" ]] || date +%s > "$STAMP"
+DEADLINE=$(( $(cat "$STAMP") + MAX_MINUTES * 60 ))
+
+# Started before any install or download, so a stuck one is covered too.
+MAIN_PID=$$
+(
+  trap - EXIT
+  while (( $(date +%s) < DEADLINE )); do sleep 15; done
+  log "time limit of $MAX_MINUTES min reached"
+  delete_pod "time limit"
+  kill -TERM "$MAIN_PID" 2>/dev/null || true
+) &
+WATCHDOG_PID=$!
+
+finish() {
+  local status=$?
+  trap - EXIT
+  set +e
+  if [[ "$status" == 0 ]]; then log "THEAMA_V0_OK"; else log "THEAMA_V0_FAILED status=$status"; fi
+  archive
+  serve
+  kill "$WATCHDOG_PID" 2>/dev/null
+  delete_pod "script ended with status $status"
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 143' TERM INT
+
+# stage <name> <command...>: run once, log to its own file, stop the run on failure.
+stage() {
+  local name="$1"; shift
+  if [[ -f "$OUT/.done-$name" ]]; then log "$name: already done"; return 0; fi
+  log "$name: start"
+  "$@" 2>&1 | tee -a "$LOGS/$name.log"
+  touch "$OUT/.done-$name"
+  log "$name: done"
+}
+
+install() {
+  if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null
+  fi
+  # Two pinned environments: VideoReward needs a much older transformers.
+  python3 -m venv "$ENVS/train"
+  "$PY" -m pip install -q -r requirements/train_v0.txt -e .
+  "$PY" -c 'import torch; assert torch.cuda.is_available(), "CUDA is unavailable"; print(torch.cuda.get_device_name(0), torch.__version__)'
+  python3 -m venv "$ENVS/reward"
+  "$ENVS/reward/bin/python" -m pip install -q -r requirements/videoreward.txt
+  [[ -d "$REWARD/VideoAlign/.git" ]] \
+    || git clone -q https://github.com/KwaiVGI/VideoAlign "$REWARD/VideoAlign"
+  git -C "$REWARD/VideoAlign" checkout -q 219ab9db64c045e5181a2202d11f686439351292
+}
+
+weights() {
+  "$ENVS/train/bin/hf" download Wan-AI/Wan2.2-TI2V-5B-Diffusers --local-dir "$WAN"
+  "$ENVS/train/bin/hf" download KlingTeam/VideoReward --local-dir "$REWARD/ckpt"
+  "$ENVS/train/bin/hf" download Qwen/Qwen2-VL-2B-Instruct --local-dir "$REWARD/qwen"
+}
+
+render() { "$PY" scripts/gen_candidates.py --model ti2v-5b --model-path "$WAN" "${CLIP[@]}" "$@"; }
+
+score() {
+  THEAMA_VIDEOALIGN_REPO="$REWARD/VideoAlign" THEAMA_VIDEOREWARD_PATH="$REWARD/ckpt" \
+  THEAMA_QWEN2VL_PATH="$REWARD/qwen" PYTHONPATH="$REPO_ROOT/src" \
+    "$ENVS/reward/bin/python" scripts/score_eval_set.py --strict "$@"
+}
+
+# train_chain <dir> <pair margin> <steps>: score -> pairs -> latents -> LoRA -> file
+train_chain() {
+  local dir="$1" margin="$2" steps="$3"
+  score --videos "$dir/candidates" --prompts eval/dpo_train_v0.jsonl
+  "$PY" scripts/make_pref_pairs.py --scores "$dir/candidates/scores.jsonl" \
+    --margin "$margin" --max-per-prompt 2 --out "$dir/pairs.jsonl"
+  "$PY" scripts/encode_pairs.py --pairs "$dir/pairs.jsonl" --model ti2v-5b \
+    --model-path "$WAN" --out "$dir/latents" --strict
+  "$PY" scripts/train_dpo.py --config configs/dpo_theama_v0.yaml --model-path "$WAN" \
+    --pairs "$dir/latents/pairs_latents.jsonl" --steps "$steps" --out "$dir/run"
+  "$PY" scripts/export_lora.py --adapter "$dir/run/$(printf 'lora_step%05d' "$steps")" \
+    --name "$NAME" --out "$dir/export" \
+    --training-data "clips self-generated with Wan 2.2 TI2V-5B, ranked by VideoReward"
+}
+
+smoke() {
+  render --prompts eval/dpo_train_v0.jsonl --limit 1 --candidates 2 --out "$OUT/smoke/candidates"
+  train_chain "$OUT/smoke" 0 2
+  # The exported file, not the training adapter, must load and render.
+  render --prompts eval/t2v_v1.jsonl --limit 1 --candidates 1 \
+    --lora "$OUT/smoke/export/$NAME.safetensors" --out "$OUT/smoke/with_lora"
+}
+
+plan() {
+  "$PY" scripts/plan_v0_run.py --smoke "$OUT/smoke" \
+    --minutes-left "$(( (DEADLINE - $(date +%s)) / 60 ))" --candidates "$CANDIDATES" \
+    --eval-prompts "$EVAL_PROMPTS" --micro-steps "$(( STEPS * GRAD_ACCUM ))" \
+    --max-prompts "$MAX_PROMPTS" > "$OUT/prompts.txt"
+}
+
+candidates() {
+  local args=(--prompts eval/dpo_train_v0.jsonl --limit "$(cat "$OUT/prompts.txt")"
+    --candidates "$CANDIDATES" --out "$OUT/candidates")
+  render "${args[@]}" || render "${args[@]}"   # finished clips are kept; retry the rest once
+}
+
+compare() {
+  local side
+  render --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --candidates 1 --out "$OUT/eval/base"
+  render --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --candidates 1 \
+    --lora "$OUT/export/$NAME.safetensors" --out "$OUT/eval/theama"
+  for side in base theama; do score --videos "$OUT/eval/$side"; done
+  "$PY" scripts/compare_scores.py --before "$OUT/eval/base/scores.jsonl" \
+    --after "$OUT/eval/theama/scores.jsonl" --out "$OUT/eval/compare.json"
+}
+
+export HF_HOME="$WORKSPACE/hf_cache"
+log "commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown), limit $MAX_MINUTES min"
+# Not staged: both live on the container disk and are gone after a restart.
+install 2>&1 | tee -a "$LOGS/install.log"
+weights 2>&1 | tee -a "$LOGS/weights.log"
+stage smoke smoke
+stage plan plan
+stage candidates candidates
+stage train train_chain "$OUT" 0.5 "$STEPS"
+stage compare compare

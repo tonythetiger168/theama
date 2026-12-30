@@ -13,6 +13,11 @@ pipeline is loaded lazily on the first clip that actually needs
 
     python scripts/gen_candidates.py --model ti2v-5b --out dpo_out/candidates \
         --candidates 4 --limit 5        # smoke
+
+--width/--height/--steps/--seconds make cheaper clips. --lora renders with a
+LoRA file on top of the backbone (e.g. the one export_lora.py wrote), so the
+same script produces the "after training" side of a comparison. Use a separate
+--out per setting: existing clips are reused without checking how they were made.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from theama.inference.config import MODELS, frames_for_seconds  # noqa: E402
 from theama.inference.mux import probe_mp4  # noqa: E402
 
 
-def probe_ok(path: Path, spec) -> bool:
+def probe_ok(path: Path, spec, seconds: float | None = None) -> bool:
     try:
         info = probe_mp4(str(path))
     except Exception:
@@ -38,7 +43,7 @@ def probe_ok(path: Path, spec) -> bool:
     return (
         info["video_codec"] == "h264"
         and abs(info["fps"] - spec.fps) <= 0.5
-        and info["duration"] >= spec.native_seconds - 0.5
+        and info["duration"] >= (seconds or spec.native_seconds) - 0.5
         and info["has_audio"]
     )
 
@@ -51,6 +56,13 @@ def main() -> int:
     ap.add_argument("--candidates", type=int, default=4)
     ap.add_argument("--seed-base", type=int, default=1000)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--model-path", default=None,
+                    help="local Diffusers checkout; default resolves the HF repo id")
+    ap.add_argument("--width", type=int, default=None)
+    ap.add_argument("--height", type=int, default=None)
+    ap.add_argument("--steps", type=int, default=None, help="denoising steps")
+    ap.add_argument("--seconds", type=float, default=None)
+    ap.add_argument("--lora", default=None, help="LoRA .safetensors to apply")
     args = ap.parse_args()
 
     spec = MODELS[args.model]
@@ -65,6 +77,9 @@ def main() -> int:
     from theama.inference.t2v import generate_frames, load_pipeline, save_frames
     from theama.inference.mux import mux_mp4
 
+    seconds = args.seconds or spec.native_seconds
+    load_kw = {"model_path": args.model_path} if args.model_path else {}
+    gen_kw = {k: getattr(args, k) for k in ("width", "height", "steps") if getattr(args, k)}
     pipe = None  # lazy: loaded on the first clip that needs generation
     out_root = Path(args.out)
     failures, made = [], 0
@@ -74,16 +89,19 @@ def main() -> int:
         pdir.mkdir(parents=True, exist_ok=True)
         for k in range(args.candidates):
             mp4 = pdir / f"cand_{k}.mp4"
-            if mp4.exists() and probe_ok(mp4, spec):
+            if mp4.exists() and probe_ok(mp4, spec, seconds):
                 continue
             seed = args.seed_base + k
             t0 = time.time()
             try:
                 if pipe is None:
-                    pipe, _ = load_pipeline(args.model)  # returns (pipe, spec)
+                    pipe, _ = load_pipeline(args.model, **load_kw)  # returns (pipe, spec)
+                    if args.lora:
+                        lora = Path(args.lora)
+                        pipe.load_lora_weights(str(lora.parent), weight_name=lora.name)
                 frames = generate_frames(
                     pipe, spec, text, seed=seed,
-                    num_frames=frames_for_seconds(spec, spec.native_seconds),
+                    num_frames=frames_for_seconds(spec, seconds), **gen_kw,
                 )
                 fdir = pdir / f"frames_{k}"
                 save_frames(frames, str(fdir))
@@ -91,7 +109,7 @@ def main() -> int:
                 for f in sorted(fdir.glob("*.png")):
                     f.unlink()
                 fdir.rmdir()
-                if not probe_ok(mp4, spec):
+                if not probe_ok(mp4, spec, seconds):
                     raise RuntimeError("probe failed after mux")
                 made += 1
                 with (pdir / "manifest.jsonl").open("a") as fh:

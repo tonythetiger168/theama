@@ -1,0 +1,15 @@
+# Environment for scripts/runpod_train_v0.sh (rendering, LoRA-DPO, export).
+# Pinned to what the CPU tests ran on; torch 2.8.0 from PyPI is the CUDA 12.8 build.
+torch==2.8.0
+diffusers==0.44.0
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0
+safetensors==0.8.0
+sentencepiece
+ftfy
+imageio
+imageio-ffmpeg
+opencv-python-headless
+huggingface_hub[cli]
+pytest

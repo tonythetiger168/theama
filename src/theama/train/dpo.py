@@ -22,6 +22,7 @@ diffusers/peft on GPU.
 from __future__ import annotations
 
 import random
+import time
 from pathlib import Path
 
 
@@ -56,159 +57,180 @@ def dpo_loss(model_err_w, ref_err_w, model_err_l, ref_err_l, beta: float):
     return -torch.nn.functional.logsigmoid(logits).mean()
 
 
-class DPOWanTrainer:
-    """GPU trainer: LoRA on the Wan TI2V-5B DiT against a frozen reference.
+def shift_timestep(u, shift: float):
+    """Map uniform u in [0, 1] onto the sampler's flow-shifted timesteps."""
+    return shift * u / (1.0 + (shift - 1.0) * u)
 
-    Not instantiable on CPU — all heavy imports live inside __init__/train.
-    Latent pairs are pre-encoded by scripts/encode_pairs.py so the VAE stays
-    out of the training hot loop.
+
+def pair_loss(policy, x_w, x_l, prompt_embeds, beta: float, gen, shift: float = 1.0):
+    """DPO loss for one (win, lose) latent pair. Returns (loss, stats).
+
+    ``policy`` is a PEFT model: with its adapter disabled it *is* the frozen
+    reference, so no second copy of the backbone is needed. Both clips get the
+    same noise and timestep (as in Diffusion-DPO), otherwise the preference
+    signal drowns in the difference between two random draws.
+    """
+    import torch
+
+    x = torch.cat([x_w, x_l], dim=0)
+    noise = torch.randn(x_w.shape, generator=gen, device=x.device, dtype=torch.float32)
+    noise = noise.expand_as(x)
+    t = shift_timestep(torch.rand(1, generator=gen, device=x.device), shift).expand(2)
+    x_t, v_true = flow_match_pair(x.float(), noise, t.view(2, 1, 1, 1, 1))
+    dtype = prompt_embeds.dtype
+    kwargs = dict(
+        hidden_states=x_t.to(dtype),
+        timestep=t * 1000.0,
+        encoder_hidden_states=prompt_embeds.expand(2, -1, -1),
+        return_dict=False,
+    )
+    with torch.no_grad(), policy.disable_adapter():
+        err_ref = velocity_mse(policy(**kwargs)[0], v_true)
+    err = velocity_mse(policy(**kwargs)[0], v_true)
+    loss = dpo_loss(err[0], err_ref[0], err[1], err_ref[1], beta)
+    delta = (err - err_ref).detach()
+    return loss, {
+        "win_err_change": float(delta[0]),
+        "lose_err_change": float(delta[1]),
+        "prefers_win": float(delta[0] < delta[1]),
+    }
+
+
+def train_lora_dpo(transformer, prompt_embeds: dict, pairs: list[dict], cfg: dict,
+                   out_dir: str | Path) -> dict:
+    """Train a LoRA on ``transformer`` (any device) and save it.
+
+    prompt_embeds maps prompt -> (1, L, D) embeddings. Writes
+    ``lora_stepNNNNN/`` PEFT adapters and ``dpo_metrics.json``. In the metrics,
+    ``win_err_change`` rising together with ``lose_err_change`` means the model
+    is getting worse at everything, not learning the preference.
+    """
+    import json
+
+    import torch
+    from peft import LoraConfig, get_peft_model
+
+    lcfg, tcfg = cfg["lora"], cfg["train"]
+    device = next(transformer.parameters()).device
+    seed = int(tcfg.get("seed", 42))
+    torch.manual_seed(seed)  # LoRA init
+    transformer.requires_grad_(False)
+    transformer.enable_gradient_checkpointing()
+    policy = get_peft_model(
+        transformer,
+        LoraConfig(
+            r=lcfg["rank"],
+            lora_alpha=lcfg["alpha"],
+            lora_dropout=lcfg.get("dropout", 0.0),
+            target_modules=list(lcfg["target_modules"]),
+        ),
+    )
+    policy.train()
+    params = [p for p in policy.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=float(tcfg["lr"]))
+
+    beta, accum = float(tcfg["beta"]), int(tcfg["grad_accum"])
+    max_steps = int(tcfg["steps"])
+    save_every = int(tcfg.get("save_every", 100))
+    shift = float(tcfg.get("timestep_shift", 1.0))
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    gen = torch.Generator(device=device).manual_seed(seed)
+    order_rng = random.Random(seed)
+
+    def endless():
+        while True:
+            epoch = pairs[:]
+            order_rng.shuffle(epoch)
+            yield from epoch
+
+    stream = endless()
+    curve = []
+    for step in range(1, max_steps + 1):
+        started = time.monotonic()
+        sums = {"loss": 0.0, "win_err_change": 0.0, "lose_err_change": 0.0, "prefers_win": 0.0}
+        for _ in range(accum):
+            pair = next(stream)
+            x_w, x_l = (
+                torch.load(pair[k], map_location=device, weights_only=True)
+                for k in ("win_latent", "lose_latent")
+            )
+            loss, stats = pair_loss(
+                policy, x_w, x_l, prompt_embeds[pair["prompt"]].to(device), beta, gen, shift
+            )
+            (loss / accum).backward()
+            for key, value in {"loss": float(loss.detach()), **stats}.items():
+                sums[key] += value / accum
+        grad_norm = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
+        if not (grad_norm < float("inf")):  # also catches NaN
+            raise RuntimeError(f"non-finite gradient at step {step}")
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        curve.append({"step": step, "grad_norm": grad_norm, **sums,
+                      "seconds": round(time.monotonic() - started, 2)})
+        print(json.dumps(curve[-1]), flush=True)
+        if step % save_every == 0 or step == max_steps:
+            policy.save_pretrained(out / f"lora_step{step:05d}")
+    metrics = {
+        "steps": max_steps,
+        "pairs": len(pairs),
+        "beta": beta,
+        "mean_loss": sum(c["loss"] for c in curve) / max(len(curve), 1),
+        "final_adapter": str(out / f"lora_step{max_steps:05d}"),
+        "curve": curve,
+    }
+    (out / "dpo_metrics.json").write_text(json.dumps(metrics, indent=2))
+    return metrics
+
+
+class DPOWanTrainer:
+    """GPU entry point: loads Wan TI2V-5B, then runs :func:`train_lora_dpo`.
+
+    Latents are pre-encoded by scripts/encode_pairs.py and prompts are encoded
+    once up front, so neither the VAE nor umT5 stays in memory during training.
+    ``cfg["model_path"]`` points at a local Diffusers checkout.
     """
 
     def __init__(self, cfg: dict):
-        import torch
-        from diffusers import WanPipeline
-        from peft import LoraConfig, get_peft_model
-
         from ..inference.config import MODELS
 
         self.cfg = cfg
-        spec = MODELS[cfg["base_model"]]
-        dtype = torch.bfloat16
+        self.source = cfg.get("model_path") or MODELS[cfg["base_model"]].repo_id
 
-        pipe = WanPipeline.from_pretrained(spec.repo_id, torch_dtype=dtype)
-        self.tokenizer = pipe.tokenizer
-        self.text_encoder = pipe.text_encoder.to("cuda")
-        self.ref = pipe.transformer.to("cuda")  # frozen reference
-        for p in self.ref.parameters():
-            p.requires_grad_(False)
-        self.ref.eval()
-        del pipe.vae  # latents are pre-encoded; keep VRAM for the policy
+    def encode_prompts(self, prompts: list[str], max_length: int = 512) -> dict:
+        """umT5 embeddings with padding zeroed (Wan pipeline recipe), on CPU."""
+        import torch
+        from transformers import AutoTokenizer, UMT5EncoderModel
 
-        self.policy = pipe.transformer.__class__.from_pretrained(
-            spec.repo_id, subfolder="transformer", torch_dtype=dtype
+        tokenizer = AutoTokenizer.from_pretrained(self.source, subfolder="tokenizer")
+        encoder = UMT5EncoderModel.from_pretrained(
+            self.source, subfolder="text_encoder", torch_dtype=torch.bfloat16
         ).to("cuda")
-        lcfg = cfg["lora"]
-        self.policy = get_peft_model(
-            self.policy,
-            LoraConfig(
-                r=lcfg["rank"],
-                lora_alpha=lcfg["alpha"],
-                lora_dropout=lcfg.get("dropout", 0.0),
-                target_modules=list(lcfg["target_modules"]),
-            ),
-        )
-        self.policy.enable_gradient_checkpointing()
-        self.policy.train()
-
-        tcfg = cfg["train"]
-        self.opt = torch.optim.AdamW(
-            (p for p in self.policy.parameters() if p.requires_grad),
-            lr=tcfg["lr"],
-        )
-
-    def encode_prompt(self, prompts: list[str], max_length: int = 512):
-        """umT5 prompt embeddings with padding zeroed (Wan pipeline recipe)."""
-        import torch
-
-        text_inputs = self.tokenizer(
-            prompts,
-            padding="max_length",
-            max_length=max_length,
-            truncation=True,
-            return_attention_mask=True,
-            return_tensors="pt",
-        )
-        mask = text_inputs.attention_mask.to("cuda")
-        with torch.no_grad():
-            embeds = self.text_encoder(
-                text_inputs.input_ids.to("cuda"), attention_mask=mask
-            )[0]
-        return embeds * mask.unsqueeze(-1).to(embeds.dtype)
-
-    def _pair_loss(self, x_w, x_l, prompt_embeds, beta, gen):
-        """One DPO loss on a (win, lose) latent pair, batched as 2."""
-        import torch
-
-        x = torch.cat([x_w, x_l], dim=0)
-        noise = torch.randn(
-            x.shape, generator=gen, device=x.device, dtype=x.dtype
-        )
-        t = torch.rand(2, generator=gen, device=x.device)
-        x_t, v_true = flow_match_pair(x, noise, t.view(2, 1, 1, 1, 1))
-        timestep = (t * 1000.0).to(x.dtype)
-        ctx = prompt_embeds.expand(2, -1, -1)
-
-        with torch.no_grad():
-            v_ref = self.ref(
-                hidden_states=x_t,
-                timestep=timestep,
-                encoder_hidden_states=ctx,
-                return_dict=False,
-            )[0]
-        v_pred = self.policy(
-            hidden_states=x_t,
-            timestep=timestep,
-            encoder_hidden_states=ctx,
-            return_dict=False,
-        )[0]
-
-        err_model = velocity_mse(v_pred, v_true)
-        err_ref = velocity_mse(v_ref, v_true)
-        return dpo_loss(err_model[0], err_ref[0], err_model[1], err_ref[1], beta)
+        # Some transformers releases fail to tie this weight and leave it empty,
+        # which would silently train on meaningless prompts.
+        if not encoder.get_input_embeddings().weight.any():
+            raise RuntimeError("umT5 token embeddings are all zero; check transformers version")
+        embeds = {}
+        for prompt in prompts:
+            tokens = tokenizer(
+                [prompt], padding="max_length", max_length=max_length,
+                truncation=True, return_attention_mask=True, return_tensors="pt",
+            )
+            mask = tokens.attention_mask.to("cuda")
+            with torch.no_grad():
+                hidden = encoder(tokens.input_ids.to("cuda"), attention_mask=mask)[0]
+            embeds[prompt] = (hidden * mask.unsqueeze(-1).to(hidden.dtype)).cpu()
+        del encoder
+        torch.cuda.empty_cache()
+        return embeds
 
     def train(self, pairs: list[dict], out_dir: str) -> dict:
-        """Run the DPO loop. pairs: [{prompt, win_latent, lose_latent}, ...]
-        where *_latent are paths to .pt files from scripts/encode_pairs.py.
-        Returns a metrics dict (also written to out_dir/dpo_metrics.json).
-        """
-        import json
-
+        """pairs: [{prompt, win_latent, lose_latent}, ...] from encode_pairs.py."""
         import torch
+        from diffusers import WanTransformer3DModel
 
-        tcfg = self.cfg["train"]
-        beta = float(tcfg["beta"])
-        accum = int(tcfg["grad_accum"])
-        max_steps = int(tcfg["steps"])
-        save_every = int(tcfg.get("save_every", 100))
-        out = Path(out_dir)
-        out.mkdir(parents=True, exist_ok=True)
-
-        seed = int(tcfg.get("seed", 42))
-        gen = torch.Generator(device="cuda").manual_seed(seed)
-        order = pairs[:]
-        random.Random(seed).shuffle(order)
-
-        self.opt.zero_grad(set_to_none=True)
-        step, micro, loss_sum = 0, 0, 0.0
-        done = False
-        while not done:
-            for pair in order:
-                x_w = torch.load(pair["win_latent"], map_location="cuda")
-                x_l = torch.load(pair["lose_latent"], map_location="cuda")
-                embeds = self.encode_prompt([pair["prompt"]])
-                loss = self._pair_loss(x_w, x_l, embeds, beta, gen) / accum
-                loss.backward()
-                loss_sum += float(loss.detach()) * accum
-                micro += 1
-                if micro % accum == 0:
-                    torch.nn.utils.clip_grad_norm_(
-                        (p for p in self.policy.parameters() if p.requires_grad),
-                        1.0,
-                    )
-                    self.opt.step()
-                    self.opt.zero_grad(set_to_none=True)
-                    step += 1
-                    if step % save_every == 0 or step == max_steps:
-                        self.policy.save_pretrained(out / f"lora_step{step:05d}")
-                    if step >= max_steps:
-                        done = True
-                        break
-        metrics = {
-            "steps": step,
-            "pairs": len(pairs),
-            "beta": beta,
-            "mean_loss": loss_sum / max(micro, 1),
-            "final_adapter": str(out / f"lora_step{step:05d}"),
-        }
-        (out / "dpo_metrics.json").write_text(json.dumps(metrics, indent=2))
-        return metrics
+        embeds = self.encode_prompts(sorted({p["prompt"] for p in pairs}))
+        transformer = WanTransformer3DModel.from_pretrained(
+            self.source, subfolder="transformer", torch_dtype=torch.bfloat16
+        ).to("cuda")
+        return train_lora_dpo(transformer, embeds, pairs, self.cfg, out_dir)

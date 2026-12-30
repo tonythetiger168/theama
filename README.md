@@ -81,6 +81,10 @@ python scripts/encode_pairs.py --pairs dpo_out/pairs.jsonl --out dpo_out/latents
 python scripts/train_dpo.py --pairs dpo_out/latents/pairs_latents.jsonl --out dpo_out/run1
 ```
 
+First trained model (v0): `scripts/runpod_train_v0.sh` runs that chain end to end
+on one A40 and exports a ComfyUI LoRA for Aevum; see
+[`docs/theama-v0.md`](docs/theama-v0.md).
+
 M2 — the joint A/V trainer (`theama.train.train_joint_av`, config
 `configs/m2_joint_av.yaml`) has CPU-tested DAC latent, external Wan adapter and
 internal Wan block contracts, including a 5-D tiny A/V forward/backward smoke,

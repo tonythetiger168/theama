@@ -53,17 +53,24 @@ def generate_frames(
     negative_prompt: str = DEFAULT_NEGATIVE_PROMPT,
     seed: int = 42,
     num_frames: int | None = None,
+    steps: int | None = None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> list[Image.Image]:
-    """Run one T2V generation, return PIL frames at the model's native size."""
+    """Run one T2V generation, return PIL frames.
+
+    ``steps``, ``width`` and ``height`` override the model's native values
+    (cheaper clips for candidate mining, at lower quality).
+    """
     import torch
 
     kwargs = dict(
         prompt=prompt,
         negative_prompt=negative_prompt,
-        height=spec.height,
-        width=spec.width,
+        height=height or spec.height,
+        width=width or spec.width,
         num_frames=num_frames or spec.num_frames,
-        num_inference_steps=spec.steps,
+        num_inference_steps=steps or spec.steps,
         guidance_scale=spec.guidance_scale,
         generator=torch.Generator(device="cpu").manual_seed(seed),
     )
