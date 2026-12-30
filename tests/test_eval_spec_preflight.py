@@ -16,14 +16,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/gen_eval_set.py'
 class EvalSpecPreflightTest(unittest.TestCase):
     def setUp(self):
         self.spec = types.SimpleNamespace(fps=24, native_seconds=5, task='t2v',
-                                          width=1280, height=704, steps=50, guidance_scale=5.0)
+                                          width=1280, height=704, num_frames=121, steps=50, guidance_scale=5.0)
         self.cfg = types.ModuleType('theama.inference.config')
         self.cfg.MODELS = {'ti2v-5b': self.spec,
                            'i2v-a14b': types.SimpleNamespace(fps=16, native_seconds=5, task='i2v')}
         self.cfg.DEFAULT_NEGATIVE_PROMPT = 'negative-v1'
         mux = types.ModuleType('theama.inference.mux')
         mux.mux_mp4 = lambda *a, **k: self.fail('unexpected generation')
-        mux.probe_mp4 = lambda p: dict(video_codec='h264', fps=24, duration=5, video_duration=5, audio_duration=5,
+        mux.probe_mp4 = lambda p: dict(video_codec='h264', fps=24, width=1280, height=704, duration=5, video_duration=5, audio_duration=5,
                                       has_audio=True, audio_codec='aac')
         blocked = types.ModuleType('theama.inference.t2v')
         def unexpected(*args, **kwargs):

@@ -14,13 +14,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/gen_eval_set.py'
 
 class EvalOutputGateTests(unittest.TestCase):
     def run_cases(self, invalid=None):
-        spec = types.SimpleNamespace(fps=24, native_seconds=5, task='t2v')
+        spec = types.SimpleNamespace(fps=24, native_seconds=5, task='t2v',
+                                     width=1280, height=704, num_frames=121)
         cfg = types.ModuleType('theama.inference.config')
         cfg.MODELS = {'ti2v-5b': spec}
         cfg.DEFAULT_NEGATIVE_PROMPT = 'negative'
         mux = types.ModuleType('theama.inference.mux')
         mux.mux_mp4 = lambda src, dst, **kw: dst.write_bytes(b'synthetic media')
-        good = dict(video_codec='h264', fps=24, duration=5, video_duration=5, audio_duration=5,
+        good = dict(video_codec='h264', fps=24, width=1280, height=704, duration=5, video_duration=5, audio_duration=5,
                     has_audio=True, audio_codec='aac')
         mux.probe_mp4 = lambda p: dict(good, **(invalid or {}))
         infer = types.ModuleType('theama.inference.t2v')
@@ -66,6 +67,12 @@ class EvalOutputGateTests(unittest.TestCase):
 
     def test_infinite_duration(self):
         self.run_cases({'duration': float('inf')})
+
+    def test_wrong_model_geometry(self):
+        self.run_cases({'width': 640})
+
+    def test_excess_duration_even_when_streams_agree(self):
+        self.run_cases({'duration': 8, 'video_duration': 8, 'audio_duration': 8})
 
     def test_mismatched_streams_stop_before_next_case(self):
         self.run_cases({'duration': 8, 'audio_duration': 8})

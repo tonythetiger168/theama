@@ -59,6 +59,20 @@ def probe_ok(info: dict, fps: float, min_seconds: float) -> bool:
     )
 
 
+def probe_model_ok(info: dict, spec) -> bool:
+    """Bind the media gate to the selected model's geometry and frame budget."""
+    expected_seconds = spec.num_frames / spec.fps
+    return (
+        probe_ok(info, spec.fps, spec.native_seconds - 0.5)
+        and type(info.get("width")) is int and info["width"] == spec.width
+        and type(info.get("height")) is int and info["height"] == spec.height
+        # Container and both streams must match the intended frame budget,
+        # not merely each other; allow frame/AAC rounding at the mux boundary.
+        and all(abs(info[key] - expected_seconds) <= 0.15
+                for key in ("duration", "video_duration", "audio_duration"))
+    )
+
+
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as fh:
@@ -78,12 +92,12 @@ def request_sha256(row: dict, args: argparse.Namespace, spec) -> str:
                                       allow_nan=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def resume_ok(target, receipt, request_hash, fps, min_seconds):
+def resume_ok(target, receipt, request_hash, spec):
     if not isinstance(receipt, dict) or receipt.get("request_sha256") != request_hash:
         return False
     try:
         return (receipt.get("media_sha256") == file_sha256(target)
-                and probe_ok(probe_mp4(target), fps, min_seconds))
+                and probe_model_ok(probe_mp4(target), spec))
     except Exception:
         return False
 
@@ -112,8 +126,6 @@ def main() -> int:
         rows = rows[: args.limit]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    expected_fps = spec.fps
-    min_seconds = spec.native_seconds - 0.5
 
     manifest_path = out_dir / "manifest.jsonl"
     receipts = {}
@@ -130,7 +142,7 @@ def main() -> int:
         target = out_dir / f"{row['id']}.mp4"
         if target.exists() or row["id"] in receipts:
             if resume_ok(target, receipts.get(row["id"]),
-                         request_sha256(row, args, spec), expected_fps, min_seconds):
+                         request_sha256(row, args, spec), spec):
                 print(f"[skip] {row['id']} already OK")
                 continue
             raise SystemExit(f"Unverified existing output for {row['id']}; "
@@ -155,7 +167,7 @@ def main() -> int:
             mux_mp4(tmp, target, fps=spec.fps)
         # Do not issue a receipt or spend on the next case until this media passes.
         probe = probe_mp4(target)
-        if not probe_ok(probe, expected_fps, min_seconds):
+        if not probe_model_ok(probe, spec):
             raise SystemExit(f"Generated output for {row['id']} failed media validation; "
                              "preserved; use a fresh output directory.")
         rec = {
@@ -178,7 +190,7 @@ def main() -> int:
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
         if not resume_ok(target, receipts.get(row["id"]),
-                         request_sha256(row, args, spec), expected_fps, min_seconds):
+                         request_sha256(row, args, spec), spec):
             failed.append(row["id"])
     summary = {
         "model": args.model,

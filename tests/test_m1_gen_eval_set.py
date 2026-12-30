@@ -28,6 +28,8 @@ _spec.loader.exec_module(ge)
 GOOD_INFO = {
     "video_codec": "h264",
     "fps": 24.0,
+    "width": 1280,
+    "height": 704,
     "duration": 5.0,
     "video_duration": 5.0,
     "audio_duration": 5.0,
@@ -178,7 +180,9 @@ def test_resume_skips_all_valid_without_loading_pipeline(monkeypatch, tmp_path, 
 
 
 @pytest.mark.parametrize("bad", [dict(GOOD_INFO, fps=12.0), RuntimeError("corrupt"),
-                                 dict(GOOD_INFO, duration=8, audio_duration=8)])
+                                 dict(GOOD_INFO, duration=8, audio_duration=8),
+                                 dict(GOOD_INFO, width=640),
+                                 dict(GOOD_INFO, duration=8, video_duration=8, audio_duration=8)])
 def test_resume_preserves_unverified_media(monkeypatch, tmp_path, bad):
     out_pre = tmp_path / "out"
     for row in ROWS:
