@@ -66,6 +66,8 @@ def probe_model_ok(info: dict, spec) -> bool:
         probe_ok(info, spec.fps, spec.native_seconds - 0.5)
         and type(info.get("width")) is int and info["width"] == spec.width
         and type(info.get("height")) is int and info["height"] == spec.height
+        and type(info.get("video_frame_count")) is int
+        and info["video_frame_count"] == spec.num_frames
         # Container and both streams must match the intended frame budget,
         # not merely each other; allow frame/AAC rounding at the mux boundary.
         and all(abs(info[key] - expected_seconds) <= 0.15

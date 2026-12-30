@@ -134,7 +134,10 @@ def probe_mp4(path: str | Path) -> dict:
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
     num, _, den = str(video.get("avg_frame_rate", "0/1")).partition("/")
     fps = float(num) / float(den) if float(den or 0) else 0.0
+    frame_count = video.get("nb_frames")
+    frame_count = int(frame_count) if isinstance(frame_count, str) and frame_count.isascii() and frame_count.isdecimal() else None
     return {
+        "video_frame_count": frame_count,
         "video_codec": video.get("codec_name"),
         "width": video.get("width"),
         "height": video.get("height"),

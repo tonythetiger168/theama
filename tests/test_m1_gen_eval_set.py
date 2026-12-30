@@ -30,6 +30,7 @@ GOOD_INFO = {
     "fps": 24.0,
     "width": 1280,
     "height": 704,
+    "video_frame_count": 121,
     "duration": 5.0,
     "video_duration": 5.0,
     "audio_duration": 5.0,

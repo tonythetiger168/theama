@@ -21,7 +21,7 @@ class EvalOutputGateTests(unittest.TestCase):
         cfg.DEFAULT_NEGATIVE_PROMPT = 'negative'
         mux = types.ModuleType('theama.inference.mux')
         mux.mux_mp4 = lambda src, dst, **kw: dst.write_bytes(b'synthetic media')
-        good = dict(video_codec='h264', fps=24, width=1280, height=704, duration=5, video_duration=5, audio_duration=5,
+        good = dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121, duration=5, video_duration=5, audio_duration=5,
                     has_audio=True, audio_codec='aac')
         mux.probe_mp4 = lambda p: dict(good, **(invalid or {}))
         infer = types.ModuleType('theama.inference.t2v')
@@ -58,6 +58,9 @@ class EvalOutputGateTests(unittest.TestCase):
 
     def test_bad_codec(self):
         self.run_cases({'video_codec': 'hevc'})
+
+    def test_wrong_frame_count(self):
+        self.run_cases({"video_frame_count": 120})
 
     def test_missing_audio(self):
         self.run_cases({'has_audio': False})
