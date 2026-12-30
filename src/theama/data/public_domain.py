@@ -71,6 +71,9 @@ class SourceAPIError(RuntimeError):
 IA_COMMUNITY_COLLECTIONS = frozenset({
     "opensource_movies", "opensource", "community", "communityvideo", "opensource_media",
     "test_collection",
+    # 2026-12-30 run: YouTube/social-media mirrors and fringe-media buckets
+    # carried Fox Business, Ruptly, Infowars and re-uploaded shows tagged PDM.
+    "mirrortube", "social-media-video", "offcenter", "fringe",
 })
 # Heuristic denylist for obviously commercial material mis-tagged as CC0/PD
 # (both sources). A match rejects the asset; it does not prove the rest clean.
@@ -78,7 +81,9 @@ COMMERCIAL_PATTERNS = re.compile(
     r"\b(mtv|nfl|nba|fifa|madden|ea sports|nintendo|playstation|xbox|ps[345]|gameplay|"
     r"let'?s play|walkthrough|trailer|official (music )?video|vevo|netflix|hbo|disney|"
     r"marvel|warner bros|universal pictures|paramount|sony pictures|full episode|"
-    r"episode \d+|season \d+|full movie|dvdrip|bluray|webrip|hdtv|x264)\b",
+    r"episode \d+|season \d+|full movie|dvdrip|bluray|webrip|hdtv|x264|"
+    r"youtube|fox (news|business)|ruptly|infowars|cnn|msnbc|bbc news|rt news|"
+    r"sky news|al jazeera)\b",
     re.IGNORECASE,
 )
 
@@ -296,12 +301,19 @@ def with_retries(fn: Callable[[], object], *, tries: int = 6, base: float = 2.0,
     raise AssertionError("unreachable")
 
 
+# MediaWiki error codes that mean "try again later" (CirrusSearch answers
+# cirrussearch-too-busy-error under load; seen on every query from RunPod
+# on 2026-12-30).
+RETRY_API_CODES = frozenset({"ratelimited", "maxlag", "readonly",
+                             "cirrussearch-too-busy-error"})
+
+
 def check_api_payload(data: dict) -> dict:
     """Raise on a MediaWiki ``error`` payload (HTTP 200 with an error body)."""
     err = data.get("error") if isinstance(data, dict) else None
     if err:
         code = str(err.get("code", "")) if isinstance(err, dict) else str(err)
-        if code in ("ratelimited", "maxlag", "readonly"):
+        if code in RETRY_API_CODES:
             raise _MediaWikiRetry(code)
         raise SourceAPIError(f"API error: {code}")
     return data
@@ -391,14 +403,27 @@ def _default_opener(url: str):
     )
 
 
+def _probe_has_audio(path: Path) -> bool:
+    from theama.data.decode import probe_media
+
+    return probe_media(path).has_audio
+
+
 def download_asset(asset: PDAsset, out_dir: str | Path, opener=_default_opener,
-                   sleep: Callable[[float], None] = time.sleep) -> Path:
-    """Download and verify size + SHA-1 against the source's own metadata."""
+                   sleep: Callable[[float], None] = time.sleep,
+                   require_audio: bool = False,
+                   has_audio: Callable[[Path], bool] = _probe_has_audio) -> Path:
+    """Download and verify size + SHA-1 against the source's own metadata.
+
+    ``require_audio`` rejects (and deletes) files without an audio stream: the
+    A/V encoder cannot use silent clips (5 of 18 on 2026-12-30).
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     suffix = Path(urllib.parse.urlparse(asset.file_url).path).suffix.lower() or ".bin"
     dest = out_dir / f"{asset.source}_{asset.sha1[:16]}{suffix}"
     if dest.exists() and sha1_file(dest) == asset.sha1:
+        _check_audio(dest, asset, require_audio, has_audio)
         return dest
     tmp = dest.with_suffix(dest.suffix + ".part")
 
@@ -417,7 +442,15 @@ def download_asset(asset: PDAsset, out_dir: str | Path, opener=_default_opener,
         tmp.unlink(missing_ok=True)
         raise PublicDomainError(f"hash/size mismatch for {asset.asset_id}")
     tmp.replace(dest)
+    _check_audio(dest, asset, require_audio, has_audio)
     return dest
+
+
+def _check_audio(dest: Path, asset: PDAsset, require: bool,
+                 has_audio: Callable[[Path], bool]) -> None:
+    if require and not has_audio(dest):
+        dest.unlink(missing_ok=True)
+        raise PublicDomainError(f"no audio stream in {asset.asset_id}")
 
 
 def caption_for(asset: PDAsset) -> str:
@@ -441,7 +474,7 @@ def manifest_row(asset: PDAsset, path: Path, base_dir: Path) -> dict:
 
 def write_jsonl(rows: Iterable[dict], path: str | Path) -> int:
     n = 0
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
@@ -478,7 +511,7 @@ def verify_public_domain_manifest(manifest_path: str | Path) -> PDVerifyReport:
     licenses: dict[str, int] = {}
     sources: dict[str, int] = {}
     seen: set[str] = set()
-    lines = [ln for ln in manifest_path.read_text().splitlines() if ln.strip()]
+    lines = [ln for ln in manifest_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if not lines:
         raise PublicDomainError("empty manifest")
     for i, line in enumerate(lines, 1):
@@ -546,7 +579,7 @@ def verify_cache_bound_to_manifest(av_cache_dir: str | Path, report: PDVerifyRep
     if not path.is_file():
         raise PublicDomainError(f"AV cache manifest missing: {path}")
     bound = 0
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)

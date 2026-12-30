@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +42,7 @@ def _search(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     reasons: dict[str, int] = {}
     kept = 0
-    with out.open("a" if args.append else "w") as fh:
+    with out.open("a" if args.append else "w", encoding="utf-8") as fh:
         for asset, reason, _ in fn(args.query, args.limit):
             reasons[reason] = reasons.get(reason, 0) + 1
             if asset is not None:
@@ -58,10 +59,20 @@ def _download(args) -> int:
     base = manifest.parent
     base.mkdir(parents=True, exist_ok=True)
     rows, failed, skipped, seen = [], {}, 0, set()
-    for line in Path(args.candidates).read_text().splitlines():
-        if not line.strip():
+    deadline = time.monotonic() + args.time_budget if args.time_budget else None
+    lines = [ln for ln in Path(args.candidates).read_text(encoding="utf-8").splitlines()
+             if ln.strip()]
+    assets = [pd.PDAsset(**json.loads(ln)) for ln in lines]
+    if args.source_order:
+        rank = {s: i for i, s in enumerate(args.source_order.split(","))}
+        assets.sort(key=lambda a: rank.get(a.source, len(rank)))
+    # Rows are appended as each file verifies, so a killed or timed-out run
+    # still leaves a usable manifest (2026-12-30 run lost progress this way).
+    fh = manifest.open("w", encoding="utf-8")
+    for asset in assets:
+        if deadline is not None and time.monotonic() > deadline:
+            failed[asset.asset_id] = "time_budget_exhausted"
             continue
-        asset = pd.PDAsset(**json.loads(line))
         if asset.sha1 in seen:
             continue
         seen.add(asset.sha1)
@@ -69,14 +80,18 @@ def _download(args) -> int:
             skipped += 1
             continue
         try:
-            path = pd.download_asset(asset, args.media)
+            path = pd.download_asset(asset, args.media, require_audio=not args.allow_silent)
         except (OSError, ValueError, pd.SourceAPIError) as e:  # keep going; report all
             failed[asset.asset_id] = f"{type(e).__name__}: {e}"
             continue
-        rows.append(pd.manifest_row(asset, path.resolve(), base.resolve()))
+        row = pd.manifest_row(asset, path.resolve(), base.resolve())
+        rows.append(row)
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        fh.flush()
         if args.limit and len(rows) >= args.limit:
             break
-    n = pd.write_jsonl(rows, manifest)
+    fh.close()
+    n = len(rows)
     report = pd.verify_public_domain_manifest(manifest) if n else None
     print(json.dumps({"written": n, "skipped_too_large": skipped, "failed": failed,
                       "verify": report.summary() if report else None}, ensure_ascii=False))
@@ -111,6 +126,12 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--manifest", required=True)
     d.add_argument("--max-bytes", type=int, default=200_000_000)
     d.add_argument("--limit", type=int, default=0)
+    d.add_argument("--time-budget", type=float, default=0,
+                   help="seconds; remaining rows are reported as failed, manifest still written")
+    d.add_argument("--source-order", default="",
+                   help="comma list, e.g. internet-archive,wikimedia-commons")
+    d.add_argument("--allow-silent", action="store_true",
+                   help="keep files without an audio stream (default: reject)")
     v = sub.add_parser("verify")
     v.add_argument("--manifest", required=True)
     args = ap.parse_args(argv)

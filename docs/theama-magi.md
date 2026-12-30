@@ -175,6 +175,26 @@ python scripts/train_theama_magi.py --config configs/theama_magi_xs.yaml --av-ca
 
 很多 Commons 影片沒有音軌，編碼時會失敗並被跳過；資料量也偏小、多為標清。這條通道是用來驗證管線，不是用來做出好畫質。
 
+### 第二次實跑（2026-12-30，A40，約 $1.33，pod `1dtoxg2jg0okil`／`lohh6ymvjdxdx3` 皆已刪除）
+
+commit `b4cedd6`。結果在 trinity `theama\results\runpod\magi-xs-pd2\`（run-summary.md、manifest、log、rights audit；沒有存媒體、latent 和 checkpoint）。checkpoint 在 volume `/workspace/runs/magi_xs_pd2/ckpt_latest.pt`。
+
+- 候選：Commons 540（PD-commons 332、CC0 208），IA 300（PDM 208、CC0 92）。IA 有 416 筆因為是社群上傳區被擋。
+- Commons 搜尋從 RunPod 一直回 `cirrussearch-too-busy-error`，改由 trinity 用同一個 commit 的工具重試後再送上 pod。`upload.wikimedia.org` 對 RunPod IP 每個請求都回 429，所以只下載到 10 支 Commons 片段（6 支在 trinity 下載，同樣有 SHA-1 檢查）。
+- IA 下載到 22 支，人工看標題後剔除 14 支：Fox Business、Ruptly、Infowars 的新聞，YouTube／社群鏡像，別人的講道或節目，一支疑似仇恨內容，以及兩支來源不明的演講。
+- 最後清單 18 支，verify 通過（Commons 10、IA 8；CC0 4、PD-commons 7、PDM 7）。5 支沒有音軌，AV 編碼失敗，實際訓練 13 支。
+- XS 3,000 步：每步 0.69 秒、峰值 6.44 GiB，loss 1.609（第 20 步）→ 0.768（第 3,000 步）。最後 500 步平均 video 0.523、audio 1.117；`moe_max_over_mean` 2.69、`moe_dead_frac` 0。
+- 剩下的風險：幾支美國地方議會的錄影是上傳者自己標的 PDM，但美國地方政府的作品不一定自動屬於公有領域。
+- 13 支片段仍然只夠證明管線可以走通，不能代表畫質。
+
+跑完後的修正（2026-12-30）：
+
+- `cirrussearch-too-busy-error` 加進可重試的 MediaWiki 錯誤碼。
+- `download` 每驗證完一支就寫進 manifest，中途被中斷或超時也會留下可用的清單。新增 `--time-budget`（秒數，時間用完後剩下的列記成失敗）和 `--source-order`（例如先下載 IA）。
+- 下載時預設擋掉沒有音軌的檔案（用 ffprobe 檢查），需要時用 `--allow-silent` 放行。
+- IA 再排除 `mirrortube`、`social-media-video`、`offcenter`、`fringe` 這幾個 collection。商業關鍵字加入 youtube、Fox News／Business、Ruptly、Infowars、CNN、MSNBC、BBC News、RT News、Sky News、Al Jazeera。
+- 讀寫檔案一律用 UTF-8，避免在 Windows 上出錯。
+
 ## 1080P 超解析器探針（2026-12-17，A40，約 $0.03）
 
 Pod `cdtdnapzmwh685`（A40 48 GB，已刪除），commit `b3a82f8`，torch 2.8.0.dev／CUDA 12.8。

@@ -375,3 +375,78 @@ def test_trainer_refuses_manifest_that_does_not_match_caches(tmp_path, monkeypat
     with pytest.raises(SystemExit, match="exact manifest"):
         mod.main(["--out", str(tmp_path / "r"), "--av-cache", str(cache), "--text-cache", "t",
                   "--public-domain-manifest", str(m)])
+
+
+# ---- 2026-12-30 fixes: too-busy retry, silent clips, mirrors, streaming manifest ---------
+
+
+def test_cirrussearch_too_busy_is_retried():
+    payloads = [{"error": {"code": "cirrussearch-too-busy-error"}}, {"query": {}}]
+    sleeps = []
+    out = pd.with_retries(lambda: pd.check_api_payload(payloads.pop(0)), sleep=sleeps.append)
+    assert out == {"query": {}} and len(sleeps) == 1
+
+
+@pytest.mark.parametrize("collection", [["mirrortube"], ["social-media-video"],
+                                        ["offcenter"], ["fringe", "prelinger"]])
+def test_ia_mirror_collections_rejected(collection):
+    assert pd.parse_ia_item(_ia_meta(collection=collection)) == (None, "ia_community_upload")
+
+
+@pytest.mark.parametrize("title", ["FBI Memo on Fox Business", "Assange arrested - Ruptly",
+                                   "Infowars special", "Old clip from youtube"])
+def test_news_and_youtube_titles_look_commercial(title):
+    assert pd.commercial_match(title)
+
+
+def test_download_rejects_silent_file_when_audio_required(tmp_path):
+    asset, _ = pd.parse_commons_page(_commons_page(data=b"good"))
+    with pytest.raises(pd.PublicDomainError, match="no audio"):
+        pd.download_asset(asset, tmp_path, opener=lambda u: _Resp(b"good"),
+                          require_audio=True, has_audio=lambda p: False)
+    assert not [p for p in tmp_path.iterdir() if not p.name.endswith(".part")]
+    p = pd.download_asset(asset, tmp_path, opener=lambda u: _Resp(b"good"),
+                          require_audio=True, has_audio=lambda p: True)
+    assert p.is_file()
+
+
+def _load_builder():
+    spec = importlib.util.spec_from_file_location(
+        "build_pd", ROOT / "scripts" / "build_public_domain_manifest.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_builder_download_streams_manifest_orders_sources_and_honours_budget(
+        tmp_path, monkeypatch, capsys):
+    mod = _load_builder()
+    c1, _ = pd.parse_commons_page(_commons_page(data=b"c1", pageid=1))
+    c2, _ = pd.parse_commons_page(_commons_page(data=b"c2", pageid=2))
+    ia, _ = pd.parse_ia_item(_ia_meta())
+    cand = tmp_path / "cand.jsonl"
+    pd.write_jsonl([pd.asset_to_json(a) for a in (c1, c2, ia)], cand)
+    order, calls = [], {}
+
+    def fake_download(asset, out_dir, require_audio=False, **kw):
+        order.append(asset.source)
+        calls["require_audio"] = require_audio
+        p = Path(out_dir) / f"{asset.sha1}.webm"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+        return p
+
+    clock = iter([0.0, 1.0, 2.0, 100.0, 100.0])
+    monkeypatch.setattr(mod.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(pd, "download_asset", fake_download)
+    monkeypatch.setattr(pd, "verify_public_domain_manifest",
+                        lambda m: type("R", (), {"summary": lambda self: {"ok": 1}})())
+    m = tmp_path / "out" / "manifest.jsonl"
+    rc = mod.main(["download", "--candidates", str(cand), "--media", str(tmp_path / "media"),
+                   "--manifest", str(m), "--time-budget", "50",
+                   "--source-order", "internet-archive,wikimedia-commons"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and calls["require_audio"] is True
+    assert order == ["internet-archive", "wikimedia-commons"]
+    assert out["written"] == 2 and list(out["failed"].values()) == ["time_budget_exhausted"]
+    assert len(m.read_text(encoding="utf-8").splitlines()) == 2

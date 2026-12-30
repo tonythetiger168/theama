@@ -397,6 +397,14 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    only 2 trained (long-file decode OOM, mismatched manifest); pipeline works.
    Fixed: windowed A/V-aligned decode, offline tokenizer fallback, 429 backoff,
    stricter IA policy, manifest/cache mismatch refusal. Re-run needs Tony's OK.
+   2026-12-30: second CC0 run on A40 (pods `1dtoxg2jg0okil`/`lohh6ymvjdxdx3`,
+   deleted, ~$1.33): 18 verified clips (14 suspicious IA rows dropped by
+   hand), 13 encoded (5 silent), XS 3,000 steps, loss 1.61 -> 0.77,
+   0.69 s/step, 6.44 GiB. Pipeline proof only. Follow-up fixes: retry
+   `cirrussearch-too-busy-error`, streaming manifest + `--time-budget`,
+   reject silent files at download, more IA mirror collections/news
+   outlets blocked, UTF-8 file I/O. Same day Tony chose fully in-house
+   (no Stability audio licence): MAGI-2 Preview probe cancelled.
 
 License red lines in `CLAUDE.md` and `docs/license-risks.md` apply to every
 step.
