@@ -47,15 +47,42 @@ def test_plan_fits_prompts_into_the_time_left():
     assert plan(900, 90, 13 * 3600, **kw) == 0             # hopelessly slow
 
 
-def test_compare_scores():
+def _side(root, scores, seed=1000, **extra):
+    rows = []
+    for pid, value in scores.items():
+        clip = root / pid / "cand_0.mp4"
+        clip.parent.mkdir(parents=True, exist_ok=True)
+        (clip.parent / "manifest.jsonl").write_text(
+            json.dumps({"id": pid, "candidate": 0, "seed": seed}) + "\n")
+        rows.append({"prompt_id": pid, "prompt": f"text {pid}", "video": str(clip), "reward": "r",
+                     "overall": value, "dims": {"motion_quality": value / 2}, **extra})
+    return rows
+
+
+def test_compare_scores(tmp_path):
     compare = _script("compare_scores").compare
-    row = lambda v: {"overall": v, "dims": {"motion_quality": v / 2}}  # noqa: E731
-    out = compare({"a": row(1.0), "b": row(2.0), "x": row(0)}, {"a": row(3.0), "b": row(1.0)})
-    assert (out["prompts"], out["after_wins"], out["unmatched"]) == (2, 1, ["x"])
+    expected = {"a": "text a", "b": "text b"}
+    before = _side(tmp_path / "base", {"a": 1.0, "b": 2.0})
+    after = _side(tmp_path / "theama", {"a": 3.0, "b": 1.0})
+    out = compare(expected, before, after)
+    assert (out["status"], out["prompts"], out["after_wins"]) == ("complete", 2, 1)
     assert out["mean_overall_change"] == pytest.approx(0.5)
     assert out["mean_dim_change"] == {"motion_quality": pytest.approx(0.25)}
-    with pytest.raises(ValueError):
-        compare({"a": row(1)}, {"b": row(1)})
+
+    nan = float("nan")
+    for name, bad in {
+        "missing": after[:1],
+        "duplicate": after + after[:1],
+        "unexpected": after + _side(tmp_path / "x", {"x": 1.0}),
+        "non-finite": _side(tmp_path / "nan", {"a": 3.0, "b": nan}),
+        "bad dim": _side(tmp_path / "dim", {"a": 3.0, "b": 1.0}, dims={"motion_quality": nan}),
+        "other prompt": _side(tmp_path / "p", {"a": 3.0, "b": 1.0}, prompt="else"),
+        "other scorer": _side(tmp_path / "r", {"a": 3.0, "b": 1.0}, reward="r2"),
+        "other seed": _side(tmp_path / "s", {"a": 3.0, "b": 1.0}, seed=7),
+    }.items():
+        out = compare(expected, before, bad)
+        assert out["status"] == "inconclusive" and out["problems"], name
+        assert "after_wins" not in out, name
 
 
 def test_scorer_uses_videoalign_checkout(monkeypatch, tmp_path):
@@ -122,7 +149,7 @@ def _run(tmp_path, *, python3, **env):
         "python3": python3.replace("SLEEP", sleep),
         "runpodctl": f'echo "$*" >> {calls}',
         "sleep": f"exec {sleep} 0.05",
-        "ffmpeg": "exit 0", "ffprobe": "exit 0", "apt-get": "exit 0", "git": "exit 0",
+        "ffmpeg": "exit 0", "ffprobe": "exit 0", "apt-get": "exit 0", "git": 'case "$*" in *rev-parse*) echo "$GIT_HEAD";; esac',
         "curl": "exit 0", "sync": "exit 0",
     }.items():
         (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
@@ -150,14 +177,29 @@ def _run(tmp_path, *, python3, **env):
 
 
 def _lifecycle(tmp_path):
-    return (tmp_path / "ws" / "theama_v0" / "logs" / "lifecycle.log").read_text()
+    log, = (tmp_path / "ws" / "theama_v0").glob("run-*/logs/lifecycle.log")
+    return log.read_text()
 
 
 @needs_bash
 def test_pod_is_deleted_when_a_step_fails(tmp_path):
     assert "remove pod pod123" in _run(tmp_path, python3="exit 1")
     assert "THEAMA_V0_FAILED" in _lifecycle(tmp_path)
-    assert (tmp_path / "ws" / "theama_v0_pub" / "theama_v0.tgz").stat().st_size > 0  # logs saved first
+    pub = tmp_path / "ws" / "theama_v0_pub"  # logs saved first, whole and with a checksum
+    assert sorted(p.name for p in pub.iterdir()) == [
+        "theama_v0-unknown.tgz", "theama_v0-unknown.tgz.sha256"]
+    subprocess.run(["sha256sum", "-c", "--quiet", "theama_v0-unknown.tgz.sha256"], cwd=pub, check=True)
+
+
+@needs_bash
+def test_other_code_does_not_reuse_finished_stages(tmp_path):
+    """Same volume, new commit: a separate directory, the old one untouched."""
+    old = tmp_path / "ws" / "theama_v0" / "run-0ld"
+    old.mkdir(parents=True)
+    (old / ".done-candidates").touch()
+    _run(tmp_path, python3="exit 1", GIT_HEAD="abc123")
+    assert [p.name for p in old.iterdir()] == [".done-candidates"]
+    assert (old.parent / "run-abc123" / "logs").is_dir()
 
 
 @needs_bash

@@ -16,6 +16,6 @@ dpo:
     steps: 150
     batch_pairs: 1
     grad_accum: 4
-    save_every: 50
+    save_every: 25
     timestep_shift: 5.0   # same shift as the sampler
     seed: 42

@@ -158,6 +158,8 @@ def train_lora_dpo(transformer, prompt_embeds: dict, pairs: list[dict], cfg: dic
             loss, stats = pair_loss(
                 policy, x_w, x_l, prompt_embeds[pair["prompt"]].to(device), beta, gen, shift
             )
+            if not torch.isfinite(loss):  # also a bad latent: NaN in, NaN out
+                raise RuntimeError(f"non-finite loss at step {step}")
             (loss / accum).backward()
             for key, value in {"loss": float(loss.detach()), **stats}.items():
                 sums[key] += value / accum
@@ -166,6 +168,8 @@ def train_lora_dpo(transformer, prompt_embeds: dict, pairs: list[dict], cfg: dic
             raise RuntimeError(f"non-finite gradient at step {step}")
         opt.step()
         opt.zero_grad(set_to_none=True)
+        if not all(torch.isfinite(p).all() for p in params):
+            raise RuntimeError(f"non-finite weights after step {step}")
         curve.append({"step": step, "grad_norm": grad_norm, **sums,
                       "seconds": round(time.monotonic() - started, 2)})
         print(json.dumps(curve[-1]), flush=True)

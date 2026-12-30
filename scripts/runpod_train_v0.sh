@@ -14,8 +14,10 @@
 # outside footage is used. Prompts: eval/dpo_train_v0.jsonl. The 50 prompts in
 # eval/t2v_v1.jsonl are only used for the comparison.
 #
-# Results: $WORKSPACE/theama_v0/, archived to $WORKSPACE/theama_v0_pub/theama_v0.tgz.
-# Finished stages are skipped on a re-run.
+# Results: $WORKSPACE/theama_v0/run-<commit>/, archived with a SHA-256 to
+# $WORKSPACE/theama_v0_pub/theama_v0-<commit>.tgz. A re-run of the same code skips
+# finished stages. Any change to the code, config, prompts or pinned weights gets
+# its own directory, so old clips are never mixed in and nothing is overwritten.
 #
 # Cost control: the pod deletes itself when the script ends, pass or fail, and
 # at THEAMA_MAX_MINUTES (default 780) whatever is running; that limit survives a
@@ -31,12 +33,25 @@ WORKSPACE="${1:-/workspace}"
 MAX_MINUTES="${THEAMA_MAX_MINUTES:-780}"
 NAME="theama_wan22_5b_v0"
 CANDIDATES=4 EVAL_PROMPTS=12 STEPS=150 GRAD_ACCUM=4 MAX_PROMPTS=40
+# Pinned downloads, "<repo> <revision>".
+WAN_REV="Wan-AI/Wan2.2-TI2V-5B-Diffusers b8fff7315c768468a5333511427288870b2e9635"
+REWARD_REV="KlingTeam/VideoReward 4f26600130683e6f1de9f5d463887f28e8ef995c"
+QWEN_REV="Qwen/Qwen2-VL-2B-Instruct 1860c46f12b7449d0f5b426a7474ab715342bc65"
+VIDEOALIGN_REV="219ab9db64c045e5181a2202d11f686439351292"
 CLIP=(--width 832 --height 480 --seconds 3.3 --steps 30)
 
 mkdir -p "$WORKSPACE"
 WORKSPACE="$(cd "$WORKSPACE" && pwd)"
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$WORKSPACE/theama_v0"
+# This script holds every setting and pin, so the commit identifies the run.
+# Uncommitted edits add a hash of the diff.
+RUN_ID="$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD 2>/dev/null || true)"
+RUN_ID="${RUN_ID:-unknown}"
+DIFF="$(git -C "$REPO_ROOT" diff HEAD 2>/dev/null || true)"
+[[ -z "$DIFF" ]] || RUN_ID="$RUN_ID-dirty$(sha256sum <<<"$DIFF" | cut -c1-8)"
+BASE="$WORKSPACE/theama_v0"
+OUT="$BASE/run-$RUN_ID"
+TGZ="$WORKSPACE/theama_v0_pub/theama_v0-$RUN_ID.tgz"
 LOGS="$OUT/logs"
 WAN="$WORKSPACE/checkpoints/wan2.2/ti2v-5b"
 REWARD="${THEAMA_REWARD_DIR:-/root/videoreward}"   # container disk: 12 GB, not worth volume space
@@ -67,26 +82,33 @@ delete_pod() {
 }
 
 archive() {
-  mkdir -p "$WORKSPACE/theama_v0_pub"
+  mkdir -p "$(dirname "$TGZ")"
   # Latents are large and can be rebuilt. The originals stay on the volume, so
-  # a failed archive must not keep a billed pod alive.
-  tar -czf "$WORKSPACE/theama_v0_pub/theama_v0.tgz" -C "$WORKSPACE" --exclude='latents' theama_v0 \
-    || log "WARNING: archive failed; results are in $OUT on the volume"
+  # a failed archive must not keep a billed pod alive. Renamed only once it
+  # reads back, so a partial file never replaces a good one.
+  if tar -czf "$TGZ.tmp" -C "$BASE" --exclude='latents' "run-$RUN_ID" \
+      && tar -tzf "$TGZ.tmp" >/dev/null && mv "$TGZ.tmp" "$TGZ"; then
+    (cd "$(dirname "$TGZ")" && sha256sum "$(basename "$TGZ")" > "$TGZ.sha256")
+    log "archive: $(cat "$TGZ.sha256")"
+  else
+    log "WARNING: archive failed; results are in $OUT on the volume"
+  fi
 }
 
 serve() {
-  [[ -n "${THEAMA_FETCH_TOKEN:-}" && -f "$WORKSPACE/theama_v0_pub/theama_v0.tgz" ]] || return 0
+  [[ -n "${THEAMA_FETCH_TOKEN:-}" && -f "$TGZ" ]] || return 0
   local web
   web="$(mktemp -d)"
   mkdir "$web/$THEAMA_FETCH_TOKEN"
-  ln -s "$WORKSPACE/theama_v0_pub/theama_v0.tgz" "$web/$THEAMA_FETCH_TOKEN/theama_v0.tgz"
+  ln -s "$TGZ" "$web/$THEAMA_FETCH_TOKEN/theama_v0.tgz"
   echo ok > "$web/index.html"   # no directory listing, so the token is not shown
   log "serving the archive for ${THEAMA_SERVE_MINUTES:-30} min"
   timeout "$(( ${THEAMA_SERVE_MINUTES:-30} * 60 ))" \
     python3 -m http.server 8000 --directory "$web" >/dev/null 2>&1 || true
 }
 
-STAMP="$OUT/.started-${RUNPOD_POD_ID:-local-$$}"
+# Per pod, not per run: new code on the same pod does not get a new budget.
+STAMP="$BASE/.started-${RUNPOD_POD_ID:-local-$$}"
 [[ -f "$STAMP" ]] || date +%s > "$STAMP"
 DEADLINE=$(( $(cat "$STAMP") + MAX_MINUTES * 60 ))
 
@@ -137,13 +159,14 @@ install() {
   "$ENVS/reward/bin/python" -m pip install -q -r requirements/videoreward.txt
   [[ -d "$REWARD/VideoAlign/.git" ]] \
     || git clone -q https://github.com/KwaiVGI/VideoAlign "$REWARD/VideoAlign"
-  git -C "$REWARD/VideoAlign" checkout -q 219ab9db64c045e5181a2202d11f686439351292
+  git -C "$REWARD/VideoAlign" checkout -q "$VIDEOALIGN_REV"
 }
 
+fetch() { "$ENVS/train/bin/hf" download "$1" --revision "$2" --local-dir "$3"; }
+
 weights() {
-  "$ENVS/train/bin/hf" download Wan-AI/Wan2.2-TI2V-5B-Diffusers --local-dir "$WAN"
-  "$ENVS/train/bin/hf" download KlingTeam/VideoReward --local-dir "$REWARD/ckpt"
-  "$ENVS/train/bin/hf" download Qwen/Qwen2-VL-2B-Instruct --local-dir "$REWARD/qwen"
+  # shellcheck disable=SC2086  # "<repo> <revision>" is split on purpose
+  fetch $WAN_REV "$WAN" && fetch $REWARD_REV "$REWARD/ckpt" && fetch $QWEN_REV "$REWARD/qwen"
 }
 
 render() { "$PY" scripts/gen_candidates.py --model ti2v-5b --model-path "$WAN" "${CLIP[@]}" "$@"; }
@@ -197,11 +220,13 @@ compare() {
     --lora "$OUT/export/$NAME.safetensors" --out "$OUT/eval/theama"
   for side in base theama; do score --videos "$OUT/eval/$side"; done
   "$PY" scripts/compare_scores.py --before "$OUT/eval/base/scores.jsonl" \
-    --after "$OUT/eval/theama/scores.jsonl" --out "$OUT/eval/compare.json"
+    --after "$OUT/eval/theama/scores.jsonl" \
+    --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --out "$OUT/eval/compare.json"
 }
 
 export HF_HOME="$WORKSPACE/hf_cache"
-log "commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown), limit $MAX_MINUTES min"
+log "run $RUN_ID, pod ${RUNPOD_POD_ID:-none}, limit $MAX_MINUTES min"
+log "pins: $WAN_REV | $REWARD_REV | $QWEN_REV | KwaiVGI/VideoAlign $VIDEOALIGN_REV"
 # Not staged: both live on the container disk and are gone after a restart.
 install 2>&1 | tee -a "$LOGS/install.log"
 weights 2>&1 | tee -a "$LOGS/weights.log"

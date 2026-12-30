@@ -27,8 +27,13 @@ THEAMA_TRAIN_APPROVED=1 bash scripts/runpod_train_v0.sh /workspace   # 要 Tony 
 | candidates、train | 每題 4 支（832x480、81 幀、30 步），評分、配對、LoRA-DPO |
 | compare | 12 題沒訓練過的題目，同 seed，訓練前後各一支，再評分 |
 
-結果在 `/workspace/theama_v0/`，打包在 `/workspace/theama_v0_pub/theama_v0.tgz`。模型檔是
-`export/theama_wan22_5b_v0.safetensors`。
+結果在 `/workspace/theama_v0/run-<commit>/`，打包在
+`/workspace/theama_v0_pub/theama_v0-<commit>.tgz`，旁邊附 SHA-256。模型檔是
+`export/theama_wan22_5b_v0.safetensors`。同一版程式重跑會跳過做完的階段；程式、設定、題目或
+權重版本一改，就會另開目錄重做，不會混用舊片段，也不會蓋掉舊結果。權重都鎖定版本。
+
+前後對照的 12 題事先固定，每題兩邊都要有同 seed 的片段和完整分數，缺一項就記為
+`inconclusive`，整次執行算失敗。
 
 費用（2026-12-30 查價）：CA-MTL-1 的 A40 每小時 $0.59。估計 8–13 小時，約 $5–8；腳本最多跑
 13 小時（$7.67）就刪掉自己的 pod。時間是由 1280x704 的實測（842 秒一支）按 token 數推估，
