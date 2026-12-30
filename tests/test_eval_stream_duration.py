@@ -17,6 +17,7 @@ spec.loader.exec_module(ge)
 
 @pytest.mark.parametrize("video_seconds,audio_seconds,accepted", [
     (5, 5, True), (1, 5, False), (5, 1, False), (1, 1, False),
+    (5, 8, False), (8, 5, False), (5, 5.25, False), (5, 5.08, True),
 ])
 def test_real_stream_duration(tmp_path, video_seconds, audio_seconds, accepted):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -40,3 +41,9 @@ def test_invalid_stream_duration(bad):
                 audio_codec="aac", video_duration=5, audio_duration=5)
     for key in ("video_duration", "audio_duration"):
         assert not ge.probe_ok(dict(info, **{key: bad}), 24, 4.5)
+
+
+def test_container_duration_must_match_streams():
+    info = dict(video_codec="h264", fps=24, duration=8, has_audio=True,
+                audio_codec="aac", video_duration=5, audio_duration=5)
+    assert not ge.probe_ok(info, 24, 4.5)

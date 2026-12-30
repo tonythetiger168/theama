@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """CPU tests for scripts/gen_eval_set.py (M1 eval-set generation resume gate).
 
-The resume contract — existing probe-valid MP4s are skipped, invalid or
-corrupt ones are deleted and regenerated, exit code is nonzero unless every
-prompt has a probe-valid MP4 — decides whether a crashed GPU run continues
+The resume contract — only receipt-bound, probe-valid MP4s are skipped;
+unverified media are preserved and abort the run before generation — decides whether a crashed GPU run continues
 where it stopped or silently ships broken MP4s into the VBench gate. A bug
 here costs GPU hours, so it is covered on CPU with fake probe/mux/pipeline
 hooks. No GPU, torch, ffmpeg, or real pipeline required.
@@ -138,8 +137,8 @@ def test_probe_ok_fps_tolerance_boundary():
 
 
 def test_probe_ok_duration_boundary_inclusive():
-    assert ge.probe_ok({**GOOD_INFO, "duration": 4.5}, 24.0, 4.5) is True
-    assert ge.probe_ok({**GOOD_INFO, "duration": 4.49}, 24.0, 4.5) is False
+    assert ge.probe_ok({**GOOD_INFO, "duration": 4.5, "video_duration": 4.5, "audio_duration": 4.5}, 24.0, 4.5) is True
+    assert ge.probe_ok({**GOOD_INFO, "duration": 4.49, "video_duration": 4.49, "audio_duration": 4.49}, 24.0, 4.5) is False
 
 
 def test_probe_ok_requires_aac_audio():
@@ -150,72 +149,63 @@ def test_probe_ok_requires_aac_audio():
 # ------------------------------------------------------------- resume gate
 
 
+def _write_receipts(out_dir: Path) -> None:
+    args = ge.argparse.Namespace(model="ti2v-5b", seed=42, model_path=None, no_offload=False)
+    receipts = []
+    for row in ROWS:
+        target = out_dir / f"{row['id']}.mp4"
+        receipts.append(dict(id=row["id"], media_sha256=ge.file_sha256(target),
+                             request_sha256=ge.request_sha256(row, args, ge.MODELS[args.model])))
+    (out_dir / "manifest.jsonl").write_text(
+        "".join(json.dumps(rec) + "\n" for rec in receipts), encoding="utf-8")
+
+
 def test_resume_skips_all_valid_without_loading_pipeline(monkeypatch, tmp_path, capsys):
     probe_map = {}
     out_pre = tmp_path / "out"
     for row in ROWS:
         _touch(out_pre, f"{row['id']}.mp4")
         probe_map[f"{row['id']}.mp4"] = dict(GOOD_INFO)
-
+    _write_receipts(out_pre)
+    manifest_before = (out_pre / "manifest.jsonl").read_bytes()
     code, calls, out_dir = _run_main(monkeypatch, tmp_path, probe_map)
-
     assert code == 0
     assert calls["load"] == 0 and calls["gen"] == [] and calls["mux"] == []
-    assert not (out_dir / "manifest.jsonl").exists()
+    assert (out_dir / "manifest.jsonl").read_bytes() == manifest_before
     summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary == {"model": "ti2v-5b", "total": 2, "ok": 2, "failed": []}
     assert "[skip] p01" in capsys.readouterr().out
 
 
-def test_resume_regenerates_only_invalid(monkeypatch, tmp_path):
-    bad = {**GOOD_INFO, "fps": 12.0}
-    probe_map = {"p01.mp4": dict(GOOD_INFO), "p02.mp4": dict(bad)}
+@pytest.mark.parametrize("bad", [dict(GOOD_INFO, fps=12.0), RuntimeError("corrupt"),
+                                 dict(GOOD_INFO, duration=8, audio_duration=8)])
+def test_resume_preserves_unverified_media(monkeypatch, tmp_path, bad):
+    out_pre = tmp_path / "out"
+    for row in ROWS:
+        _touch(out_pre, f"{row['id']}.mp4")
+    _write_receipts(out_pre)
+    before = {p.name: p.read_bytes() for p in out_pre.iterdir()}
+    with pytest.raises(SystemExit, match="Unverified existing output for p02"):
+        _run_main(monkeypatch, tmp_path, {"p01.mp4": dict(GOOD_INFO), "p02.mp4": bad})
+    assert {p.name: p.read_bytes() for p in out_pre.iterdir()} == before
+
+
+def test_resume_rejects_missing_receipt(monkeypatch, tmp_path):
     out_pre = tmp_path / "out"
     _touch(out_pre, "p01.mp4")
-    _touch(out_pre, "p02.mp4")
-
-    code, calls, out_dir = _run_main(monkeypatch, tmp_path, probe_map)
-
-    assert code == 0
-    assert calls["load"] == 1
-    assert calls["gen"] == [ROWS[1]["prompt"]]
-    assert calls["mux"] == ["p02.mp4"]
-    # invalid file was unlinked and replaced by the regenerated one
-    assert (out_dir / "p02.mp4").read_bytes() == b"\x00fake"
-    lines = (out_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
-    rec = json.loads(lines[0])
-    assert len(lines) == 1 and rec["id"] == "p02"
-    assert rec["model"] == "ti2v-5b" and rec["seed"] == 42
-    assert rec["probe"]["video_codec"] == "h264"
+    with pytest.raises(SystemExit, match="Unverified existing output"):
+        _run_main(monkeypatch, tmp_path, {"p01.mp4": dict(GOOD_INFO)})
+    assert (out_pre / "p01.mp4").read_bytes() == b"\x00old"
+    assert not (out_pre / "manifest.jsonl").exists()
 
 
-def test_resume_probe_exception_treated_as_corrupt(monkeypatch, tmp_path):
-    probe_map = {"p01.mp4": dict(GOOD_INFO),
-                 "p02.mp4": RuntimeError("ffprobe: moov atom not found")}
-    out_pre = tmp_path / "out"
-    _touch(out_pre, "p01.mp4")
-    _touch(out_pre, "p02.mp4")
-
-    code, calls, _ = _run_main(monkeypatch, tmp_path, probe_map)
-
-    assert code == 0
-    assert calls["mux"] == ["p02.mp4"]
-
-
-def test_final_gate_fails_when_regen_still_invalid(monkeypatch, tmp_path):
-    probe_map = {"p01.mp4": dict(GOOD_INFO),
-                 "p02.mp4": RuntimeError("corrupt")}
-    _touch(tmp_path / "out", "p01.mp4")
-    _touch(tmp_path / "out", "p02.mp4")
-    regen_bad = {**GOOD_INFO, "duration": 1.0}  # regenerated but too short
-
-    code, calls, out_dir = _run_main(
-        monkeypatch, tmp_path, probe_map, regen_map={"p02.mp4": regen_bad}
-    )
-
-    assert code == 1
-    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
-    assert summary["ok"] == 1 and summary["failed"] == ["p02"]
+def test_generated_bad_media_stops_before_receipt(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="Generated output for p01 failed media validation"):
+        _run_main(monkeypatch, tmp_path, {}, regen_map={"p01.mp4": dict(GOOD_INFO, duration=1.0)})
+    out_dir = tmp_path / "out"
+    assert (out_dir / "p01.mp4").read_bytes() == b"\x00fake"
+    assert not (out_dir / "p02.mp4").exists()
+    assert not (out_dir / "manifest.jsonl").exists()
 
 
 def test_fresh_run_generates_every_row(monkeypatch, tmp_path):

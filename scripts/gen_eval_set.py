@@ -51,6 +51,9 @@ def probe_ok(info: dict, fps: float, min_seconds: float) -> bool:
         and _valid_duration(info.get("duration"), min_seconds)
         and _valid_duration(info.get("video_duration"), min_seconds)
         and _valid_duration(info.get("audio_duration"), min_seconds)
+        # Match Aevum mux QA: allow frame/AAC rounding, not truncated streams.
+        and max(info["duration"], info["video_duration"], info["audio_duration"])
+            - min(info["duration"], info["video_duration"], info["audio_duration"]) <= 0.15
         and info["has_audio"]
         and info["audio_codec"] == "aac"
     )

@@ -67,6 +67,9 @@ class EvalOutputGateTests(unittest.TestCase):
     def test_infinite_duration(self):
         self.run_cases({'duration': float('inf')})
 
+    def test_mismatched_streams_stop_before_next_case(self):
+        self.run_cases({'duration': 8, 'audio_duration': 8})
+
 
 if __name__ == '__main__':
     unittest.main()
