@@ -150,6 +150,7 @@ def _run(tmp_path, *, python3, **env):
         "runpodctl": f'echo "$*" >> {calls}',
         "sleep": f"exec {sleep} 0.05",
         "ffmpeg": "exit 0", "ffprobe": "exit 0", "apt-get": "exit 0", "git": 'case "$*" in *rev-parse*) echo "$GIT_HEAD";; esac',
+        "tar": f'[ -z "$TAR_FAILS" ] && exec {shutil.which("tar")} "$@"; exit 1',
         "curl": "exit 0", "sync": "exit 0",
     }.items():
         (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
@@ -207,6 +208,24 @@ def test_pod_is_deleted_at_the_time_limit_even_if_install_hangs(tmp_path):
     calls = _run(tmp_path, python3="exec SLEEP 60", THEAMA_MAX_MINUTES="0")
     assert "remove pod pod123" in calls
     assert "time limit" in _lifecycle(tmp_path)
+
+
+@needs_bash
+def test_time_limit_stops_the_job_even_when_the_pod_cannot_be_deleted(tmp_path):
+    """The stubbed runpodctl never removes the pod; the hung install must still end."""
+    _run(tmp_path, python3="echo $$ > $HOME/job.pid; exec SLEEP 60", THEAMA_MAX_MINUTES="0")
+    job = Path("/proc") / (tmp_path / "job.pid").read_text().strip()
+    assert not job.exists() or "Z" in (job / "stat").read_text().split()[2]
+
+
+@needs_bash
+def test_failed_archive_does_not_pass_off_an_older_one(tmp_path):
+    pub = tmp_path / "ws" / "theama_v0_pub"
+    pub.mkdir(parents=True)
+    (pub / "theama_v0-unknown.tgz").write_text("old")
+    _run(tmp_path, python3="exit 1", TAR_FAILS="1")
+    assert not (pub / "theama_v0-unknown.tgz").exists()
+    assert (pub / "theama_v0-unknown.tgz.previous").read_text() == "old"
 
 
 @needs_bash

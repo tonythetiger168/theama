@@ -81,8 +81,19 @@ delete_pod() {
   done
 }
 
+# End everything the script is running, but not this watchdog.
+stop_job() {
+  local child
+  for child in $(pgrep -P "$1"); do
+    [[ "$child" == "$BASHPID" ]] || { stop_job "$child"; kill -TERM "$child" 2>/dev/null || true; }
+  done
+}
+
 archive() {
   mkdir -p "$(dirname "$TGZ")"
+  # An archive from an earlier attempt must not pass for this one.
+  local old
+  for old in "$TGZ" "$TGZ.sha256"; do [[ ! -f "$old" ]] || mv "$old" "$old.previous"; done
   # Latents are large and can be rebuilt. The originals stay on the volume, so
   # a failed archive must not keep a billed pod alive. Renamed only once it
   # reads back, so a partial file never replaces a good one.
@@ -118,8 +129,8 @@ MAIN_PID=$$
   trap - EXIT
   while (( $(date +%s) < DEADLINE )); do sleep 15; done
   log "time limit of $MAX_MINUTES min reached"
+  stop_job "$MAIN_PID"   # first: delete_pod only returns when nothing can be deleted
   delete_pod "time limit"
-  kill -TERM "$MAIN_PID" 2>/dev/null || true
 ) &
 WATCHDOG_PID=$!
 
