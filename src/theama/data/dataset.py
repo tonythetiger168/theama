@@ -36,7 +36,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from theama.data.decode import decode_audio, decode_video
+from theama.data.decode import clip_window, decode_audio, decode_video
 
 FORBIDDEN_SOURCES = ("minimax", "hailuo", "h3-", "ltx", "lightricks")
 
@@ -293,8 +293,10 @@ class AVDataset(Dataset):
         """
         sample = self.samples[idx]
         check_source(sample.source)  # defence in depth; manifest load already gated
+        start = clip_window(sample.video_path, self.seconds)  # same window for A and V
         frames = decode_video(
             sample.video_path,
+            start=start,
             fps=self.fps,
             seconds=self.seconds,
             height=self.height,
@@ -302,6 +304,7 @@ class AVDataset(Dataset):
         )
         wave = decode_audio(
             sample.audio_path,
+            start=start,
             sample_rate=self.sample_rate,
             seconds=self.seconds,
         )

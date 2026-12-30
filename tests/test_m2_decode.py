@@ -183,3 +183,25 @@ def test_av_dataset_getitem_decodes_latents_ready_tensors(tmp_path: Path):
     bad = AVDataset(broken, seconds=1, fps=FPS, sample_rate=SR, height=H, width=W)
     with pytest.raises(MediaDecodeError, match="not found"):
         bad[0]
+
+
+def test_windowed_decode_reads_only_the_window_and_aligns_audio(tmp_path: Path, red_blue_clip: Path):
+    from theama.data.decode import clip_window
+
+    # Window [0.5, 1.0) of red|blue is all blue.
+    frames = decode_video(red_blue_clip, fps=FPS, seconds=0.5, height=H, width=W, start=0.5)
+    assert frames.shape == (4, H, W, 3)
+    assert frames[0, :, :, 2].mean() > frames[0, :, :, 0].mean() + 40
+    # Centred window of a 1 s clip for 0.5 s starts at 0.25 s; short files start at 0.
+    assert clip_window(red_blue_clip, 0.5) == pytest.approx(0.25, abs=0.1)
+    assert clip_window(red_blue_clip, 5.0) == 0.0
+
+    # Audio: 0.25 s tone then silence (padded); a window past the tone is silent.
+    tone = tmp_path / "tone.wav"
+    _wav(tone, 0.25)
+    late = decode_audio(tone, sample_rate=SR, seconds=0.25, start=0.5)
+    assert late.shape == (2, SR // 4) and np.abs(late).max() == 0.0
+    early = decode_audio(tone, sample_rate=SR, seconds=0.25, start=0.0)
+    assert np.abs(early).max() > 0.05
+    with pytest.raises(ValueError, match="start"):
+        decode_audio(tone, sample_rate=SR, seconds=0.25, start=-1.0)

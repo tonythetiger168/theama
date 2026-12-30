@@ -256,19 +256,24 @@ def _install_fakes(monkeypatch, samples, todo, reusable=(), skipped=(),
 
     decode = types.ModuleType("theama.data.decode")
 
-    def decode_video(path, fps=None, seconds=None, height=None, width=None):
+    def clip_window(path, seconds):
+        rec.setdefault("clip_window_calls", []).append((path, seconds))
+        return 1.25
+
+    def decode_video(path, fps=None, seconds=None, height=None, width=None, start=None):
         rec.setdefault("decode_video_calls", []).append({
             "path": path, "fps": fps, "seconds": seconds,
-            "height": height, "width": width,
+            "height": height, "width": width, "start": start,
         })
         return object()
 
-    def decode_audio(path, sample_rate=None, seconds=None):
+    def decode_audio(path, sample_rate=None, seconds=None, start=None):
         rec.setdefault("decode_audio_calls", []).append({
-            "path": path, "sample_rate": sample_rate, "seconds": seconds,
+            "path": path, "sample_rate": sample_rate, "seconds": seconds, "start": start,
         })
         return object()
 
+    decode.clip_window = clip_window
     decode.decode_video = decode_video
     decode.decode_audio = decode_audio
 
@@ -380,12 +385,14 @@ def test_fresh_run_loads_vae_and_codec_and_encodes_every_todo(
         ("audio_tokens", tmp_path / "latents" / "sample0002_audio.pt"),
     ]
     # decode kwargs carry the CLI's fps/seconds/size/sample-rate
+    # one centred window, computed from the video, is shared by both streams
+    assert rec["clip_window_calls"][0] == ("/data/v0.mp4", 5)
     assert rec["decode_video_calls"][0] == {
         "path": "/data/v0.mp4", "fps": 24, "seconds": 5,
-        "height": 240, "width": 432,
+        "height": 240, "width": 432, "start": 1.25,
     }
     assert rec["decode_audio_calls"][0] == {
-        "path": "/data/a0.wav", "sample_rate": 44100, "seconds": 5,
+        "path": "/data/a0.wav", "sample_rate": 44100, "seconds": 5, "start": 1.25,
     }
     assert rec["pad_to_hop"]["hop_length"] == 512
     # both latents round-trip through .cpu() before the atomic save

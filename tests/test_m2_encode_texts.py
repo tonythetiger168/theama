@@ -447,3 +447,31 @@ def test_encode_fn_tokenizer_kwargs_and_max_length(monkeypatch, tmp_path):
         "truncation": True,
         "return_tensors": "pt",
     }
+
+
+def test_offline_tokenizer_falls_back_to_t5_tokenizer(monkeypatch, tmp_path):
+    rec = _install_fakes(monkeypatch, CAPTIONS, todo=_todo(CAPTIONS))
+    transformers = sys.modules["transformers"]
+    good = transformers.AutoTokenizer.from_pretrained
+
+    class AutoTokenizer:
+        @staticmethod
+        def from_pretrained(repo, subfolder=None):
+            raise OSError("tokenizer/config.json not found (offline)")
+
+    class T5TokenizerFast:
+        @staticmethod
+        def from_pretrained(repo, subfolder=None):
+            rec["t5_fallback"] = (repo, subfolder)
+            return good(repo, subfolder=subfolder)
+
+    transformers.AutoTokenizer = AutoTokenizer
+    transformers.T5TokenizerFast = T5TokenizerFast
+    argv = sys.argv
+    sys.argv = ["encode_texts.py", *_argv(tmp_path)]
+    try:
+        assert et.main() == 0
+    finally:
+        sys.argv = argv
+    assert rec["t5_fallback"] == (MODEL_REPO, "tokenizer")
+    assert len(rec["saves"]) == 3

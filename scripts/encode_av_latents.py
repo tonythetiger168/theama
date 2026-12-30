@@ -121,7 +121,7 @@ def main() -> int:
         import torch
 
         from theama.data.av_latent_smoke import pad_to_hop
-        from theama.data.decode import decode_audio, decode_video
+        from theama.data.decode import clip_window, decode_audio, decode_video
         from theama.data.latent_cache import save_latent_atomic
         from theama.inference.config import MODELS
         from theama.model.audio_codec import encode_stereo, get_codec_spec
@@ -138,8 +138,11 @@ def main() -> int:
 
         def encode_fn(sample, video_dest, audio_dest):  # noqa: F811
             """Decode one sample and atomically save both latents."""
+            # One centred window for both streams: bounded memory and A/V aligned.
+            start = clip_window(sample["video"], args.seconds)
             frames = decode_video(
                 sample["video"],
+                start=start,
                 fps=args.fps,
                 seconds=args.seconds,
                 height=args.height,
@@ -162,6 +165,7 @@ def main() -> int:
 
             wave = decode_audio(
                 sample["audio"],
+                start=start,
                 sample_rate=args.sample_rate,
                 seconds=args.seconds,
             )

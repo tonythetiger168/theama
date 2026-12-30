@@ -146,13 +146,38 @@ def probe_media(path: str | Path) -> MediaInfo:
     )
 
 
+def _window_args(start: float | None, seconds: float) -> list[str]:
+    if start is None:
+        return []
+    if start < 0:
+        raise ValueError(f"start must be >= 0, got {start}")
+    return ["-ss", f"{start:.3f}", "-t", f"{seconds:.3f}"]
+
+
+def clip_window(path: str | Path, seconds: float) -> float:
+    """Start time of the centred ``seconds`` window (0 for short files).
+
+    Use the result as ``start`` for both :func:`decode_video` and
+    :func:`decode_audio`: the old full-file defaults took the video from the
+    centre but the audio from the head, which misaligns long clips.
+    """
+    duration = probe_media(path).duration_seconds
+    return max(0.0, (duration - seconds) / 2.0)
+
+
 def decode_audio(
     path: str | Path,
     *,
     sample_rate: int = 44100,
     seconds: float = 5.0,
+    start: float | None = None,
 ) -> np.ndarray:
     """Decode audio to float32 stereo ``(2, N)`` in ``[-1, 1]``.
+
+    With ``start`` (seconds), ffmpeg seeks there and decodes only the
+    requested window, so memory stays bounded for long files; pass the same
+    ``start`` as :func:`decode_video` (see :func:`clip_window`) to keep the
+    two streams aligned.
 
     Resampled to ``sample_rate`` and forced to exactly
     ``round(sample_rate * seconds)`` samples: short files are zero-padded,
@@ -170,6 +195,7 @@ def decode_audio(
             ffmpeg,
             "-v",
             "error",
+            *_window_args(start, seconds),
             "-i",
             str(path),
             "-f",
@@ -207,8 +233,12 @@ def decode_video(
     seconds: float = 5.0,
     height: int = 240,
     width: int = 432,
+    start: float | None = None,
 ) -> np.ndarray:
     """Decode video to uint8 RGB ``(T, H, W, 3)`` with exactly ``fps*seconds`` frames.
+
+    With ``start`` (seconds), only ``[start, start + seconds]`` is decoded
+    (bounded memory for long files). Without it the whole file is decoded.
 
     Frames are resampled to ``fps`` and scaled to ``(width, height)`` by
     ffmpeg. Short clips loop-pad the final decoded frame; long clips keep
@@ -228,6 +258,7 @@ def decode_video(
             ffmpeg,
             "-v",
             "error",
+            *_window_args(start, seconds + 1.0 / fps),
             "-i",
             str(path),
             "-vf",

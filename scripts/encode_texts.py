@@ -125,7 +125,16 @@ def main() -> int:
 
         from theama.data.latent_cache import save_latent_atomic
 
-        tokenizer = AutoTokenizer.from_pretrained(encoder_id, subfolder="tokenizer")
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(encoder_id, subfolder="tokenizer")
+        except (OSError, ValueError) as exc:
+            # Offline (HF_HUB_OFFLINE=1) AutoTokenizer may look for a
+            # tokenizer/config.json the Wan repo does not ship; umT5 uses the
+            # T5 sentencepiece tokenizer, so load that class directly.
+            from transformers import T5TokenizerFast
+
+            print(f"AutoTokenizer failed ({exc!s:.120}); falling back to T5TokenizerFast")
+            tokenizer = T5TokenizerFast.from_pretrained(encoder_id, subfolder="tokenizer")
         text_encoder = UMT5EncoderModel.from_pretrained(
             encoder_id, subfolder="text_encoder", torch_dtype=torch.bfloat16
         ).to("cuda")
