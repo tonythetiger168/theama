@@ -58,7 +58,8 @@ def _run_main(monkeypatch, tmp_path, probe_map, extra_args=(), regen_map=None):
     regen_map = regen_map or {}
     calls = {"load": 0, "gen": [], "mux": [], "probe": []}
 
-    def fake_probe(path):
+    def fake_probe(path, *, decode_frames):
+        assert decode_frames is True
         name = Path(path).name
         calls["probe"].append(name)
         info = probe_map[name]

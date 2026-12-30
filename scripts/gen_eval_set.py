@@ -102,7 +102,7 @@ def resume_ok(target, receipt, request_hash, spec):
         return False
     try:
         return (receipt.get("media_sha256") == file_sha256(target)
-                and probe_model_ok(probe_mp4(target), spec))
+                and probe_model_ok(probe_mp4(target, decode_frames=True), spec))
     except Exception:
         return False
 
@@ -171,7 +171,7 @@ def main() -> int:
             target = out_dir / f"{row['id']}.mp4"
             mux_mp4(tmp, target, fps=spec.fps)
         # Do not issue a receipt or spend on the next case until this media passes.
-        probe = probe_mp4(target)
+        probe = probe_mp4(target, decode_frames=True)
         if not probe_model_ok(probe, spec):
             raise SystemExit(f"Generated output for {row['id']} failed media validation; "
                              "preserved; use a fresh output directory.")

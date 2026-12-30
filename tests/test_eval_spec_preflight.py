@@ -23,7 +23,7 @@ class EvalSpecPreflightTest(unittest.TestCase):
         self.cfg.DEFAULT_NEGATIVE_PROMPT = 'negative-v1'
         mux = types.ModuleType('theama.inference.mux')
         mux.mux_mp4 = lambda *a, **k: self.fail('unexpected generation')
-        mux.probe_mp4 = lambda p: dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121, duration=5, video_duration=5, audio_duration=5,
+        mux.probe_mp4 = lambda p, *, decode_frames: dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121, duration=5, video_duration=5, audio_duration=5,
                                       has_audio=True, audio_codec='aac')
         blocked = types.ModuleType('theama.inference.t2v')
         def unexpected(*args, **kwargs):

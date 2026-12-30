@@ -23,7 +23,7 @@ class EvalOutputGateTests(unittest.TestCase):
         mux.mux_mp4 = lambda src, dst, **kw: dst.write_bytes(b'synthetic media')
         good = dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121, duration=5, video_duration=5, audio_duration=5,
                     has_audio=True, audio_codec='aac')
-        mux.probe_mp4 = lambda p: dict(good, **(invalid or {}))
+        mux.probe_mp4 = lambda p, *, decode_frames: dict(good, **(invalid or {}))
         infer = types.ModuleType('theama.inference.t2v')
         calls = []
         infer.load_pipeline = lambda *a, **k: (object(), None)

@@ -26,7 +26,7 @@ class AudioProvenanceTest(unittest.TestCase):
             self.assertIsNone(kwargs.get('audio_path'))
             dst.write_bytes(b'synthetic media')
         mux.mux_mp4 = fake_mux
-        mux.probe_mp4 = lambda p: dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121,
+        mux.probe_mp4 = lambda p, *, decode_frames: dict(video_codec='h264', fps=24, width=1280, height=704, video_frame_count=121,
                                      duration=5, video_duration=5, audio_duration=5,
                                      has_audio=True, audio_codec='aac')
         infer = types.ModuleType('theama.inference.t2v')
