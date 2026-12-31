@@ -9,7 +9,8 @@ Local GPU usage:
     python scripts/gen_eval_set.py --model t2v-a14b --out eval_out/t2v-a14b
 
 Resumable: only receipt-bound, probe-valid MP4s are skipped.
-Unverified existing outputs are preserved; use a fresh output directory.
+Receipt-bound staging can be recovered; ambiguous outputs are preserved.
+Staging retains a separate media copy; one writer per output directory.
 Run one writer per output directory.
 """
 
@@ -31,6 +32,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from theama.inference.config import DEFAULT_NEGATIVE_PROMPT, MODELS  # noqa: E402
 from theama.inference.mux import mux_mp4, probe_mp4  # noqa: E402
+from theama.inference.eval_commit import (  # noqa: E402
+    atomic_jsonl, case_stage, recover_stage, write_stage_receipt,
+)
 
 
 def load_eval_set(path: Path) -> list[dict]:
@@ -198,18 +202,40 @@ def main() -> int:
     if not rows or len({row["id"] for row in rows}) != len(rows):
         raise SystemExit("Empty eval set or duplicate case ID.")
 
+    for row in rows:
+        case_stage(out_dir, row["id"])
+
     model_path, model_snapshot = resolve_model_snapshot(args, spec)
+
+    def validate(path, record, row):
+        return resume_ok(path, record, request_sha256(row, args, spec, model_snapshot),
+                         spec, expected_model_snapshot=model_snapshot)
+
+    def commit(record):
+        case_id = record["id"]
+        if case_id in receipts:
+            raise ValueError("Cannot replace existing eval receipt")
+        updated = {**receipts, case_id: record}
+        atomic_jsonl(manifest_path, updated.values())
+        receipts[case_id] = record
+
     pending = []
+    blocked = []
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
-        if target.exists() or row["id"] in receipts:
-            if resume_ok(target, receipts.get(row["id"]),
-                         request_sha256(row, args, spec, model_snapshot), spec,
-                         expected_model_snapshot=model_snapshot):
-                print(f"[skip] {row['id']} already OK")
+        stage = case_stage(out_dir, row["id"])
+        if validate(target, receipts.get(row["id"]), row):
+            print(f"[skip] {row['id']} already OK")
+            continue
+        if row["id"] not in receipts and stage.exists():
+            if recover_stage(stage, target, row["id"],
+                             lambda path, rec: validate(path, rec, row), commit):
+                print(f"[recover] {row['id']} verified staging")
                 continue
-            raise SystemExit(f"Unverified existing output for {row['id']}; "
-                             "preserved; use a fresh output directory.")
+        if target.exists() or row["id"] in receipts or stage.exists():
+            print(f"[blocked] {row['id']} unverified output preserved")
+            blocked.append(row["id"])
+            continue
         pending.append(row)
 
     pipe = None
@@ -225,13 +251,15 @@ def main() -> int:
     for row in pending:
         t0 = time.time()
         print(f"[gen ] {row['id']} ({row['category']}): {row['prompt'][:60]}...")
+        stage = case_stage(out_dir, row["id"])
+        stage.mkdir(parents=True, exist_ok=False)
+        media = stage / "media.mp4"
         frames = generate_frames(pipe, spec, row["prompt"], seed=args.seed)
         with tempfile.TemporaryDirectory() as tmp:
             save_frames(frames, tmp)
-            target = out_dir / f"{row['id']}.mp4"
-            mux_mp4(tmp, target, fps=spec.fps)
+            mux_mp4(tmp, media, fps=spec.fps)
         # Do not issue a receipt or spend on the next case until this media passes.
-        probe = probe_mp4(target, decode_frames=True)
+        probe = probe_mp4(media, decode_frames=True)
         if not probe_model_ok(probe, spec):
             raise SystemExit(f"Generated output for {row['id']} failed media validation; "
                              "preserved; use a fresh output directory.")
@@ -241,16 +269,18 @@ def main() -> int:
             "seed": args.seed,
             "request_sha256": request_sha256(row, args, spec, model_snapshot),
             "model_snapshot_sha256": model_snapshot,
-            "media_sha256": file_sha256(target),
+            "media_sha256": file_sha256(media),
             # M1 mux creates silent AAC; a valid container is not event-level AV sync.
             "audio_source": "synthetic_silence",
             "av_sync_verified": False,
             "seconds_wall": round(time.time() - t0, 1),
             "probe": probe,
         }
-        with manifest_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        receipts[row["id"]] = rec
+        write_stage_receipt(stage, rec)
+        target = out_dir / f"{row['id']}.mp4"
+        if not recover_stage(stage, target, row["id"],
+                             lambda path, receipt: validate(path, receipt, row), commit):
+            raise SystemExit(f"Cannot publish verified stage for {row['id']}; preserved.")
         print(f"[ ok ] {row['id']} -> {target.name} "
               f"({rec['seconds_wall']}s, {rec['probe']['duration']:.2f}s)")
 
@@ -267,6 +297,7 @@ def main() -> int:
         "total": len(rows),
         "ok": len(rows) - len(failed),
         "failed": failed,
+        "blocked": blocked,
         "validation_scope": "media_format_only",
         "av_sync_verified": False,
     }
