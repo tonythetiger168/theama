@@ -56,6 +56,9 @@ v0 是小規模的第一版（最多 40 題、160 支候選片、150 步）。�
 THEAMA_TRAIN_APPROVED=1 bash scripts/runpod_train_v0.sh /workspace   # 要 Tony 先核准費用
 ```
 
+只測某次執行留下的存檔、不重新訓練：加上 `THEAMA_COMPARE_RUN=run-be324f2d0e5b
+THEAMA_COMPARE_STEPS="50 75"`，會沿用那次的原版片段。
+
 | 階段 | 內容 |
 |---|---|
 | smoke | 1 題、2 支片、訓練 2 步、匯出、再用匯出的檔案出一支片。整條路先走一次 |

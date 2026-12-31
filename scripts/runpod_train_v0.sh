@@ -23,6 +23,9 @@
 # at THEAMA_MAX_MINUTES (default 780) whatever is running; that limit survives a
 # container restart. Also set `terminateAfter` when creating the pod, because
 # this script can only act while its container is alive.
+# To score saved checkpoints of an earlier run instead of training, set
+#   THEAMA_COMPARE_RUN=run-<commit> THEAMA_COMPARE_STEPS="50 75"
+# It reuses that run's "before" clips and writes to this run's own directory.
 # With THEAMA_FETCH_TOKEN set, a finished run first serves the archive for
 # THEAMA_SERVE_MINUTES (default 30) at port 8000: /<token>/theama_v0.tgz
 set -euo pipefail
@@ -235,12 +238,35 @@ compare() {
     --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --out "$OUT/eval/compare.json"
 }
 
+# checkpoint <step>: export one saved adapter of $FROM, render, score, compare.
+checkpoint() {
+  local step="$1" dir="$OUT/step$1"
+  "$PY" scripts/export_lora.py --adapter "$FROM/run/$(printf 'lora_step%05d' "$step")" \
+    --name "${NAME}_step$step" --out "$dir" \
+    --training-data "clips self-generated with Wan 2.2 TI2V-5B, ranked by VideoReward"
+  render --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --candidates 1 \
+    --lora "$dir/${NAME}_step$step.safetensors" --out "$dir/clips"
+  score --videos "$dir/clips"
+  "$PY" scripts/compare_scores.py --before "$FROM/eval/base/scores.jsonl" \
+    --after "$dir/clips/scores.jsonl" \
+    --prompts eval/t2v_v1.jsonl --limit "$EVAL_PROMPTS" --out "$dir/compare.json"
+}
+
 export HF_HOME="$WORKSPACE/hf_cache"
 log "run $RUN_ID, pod ${RUNPOD_POD_ID:-none}, limit $MAX_MINUTES min"
 log "pins: $WAN_REV | $REWARD_REV | $QWEN_REV | KwaiVGI/VideoAlign $VIDEOALIGN_REV"
+if [[ -n "${THEAMA_COMPARE_RUN:-}" ]]; then  # fail before the downloads
+  FROM="$BASE/$THEAMA_COMPARE_RUN"
+  [[ -f "$FROM/eval/base/scores.jsonl" && -n "${THEAMA_COMPARE_STEPS:-}" ]]
+  for step in $THEAMA_COMPARE_STEPS; do [[ -d "$FROM/run/$(printf 'lora_step%05d' "$step")" ]]; done
+fi
 # Not staged: both live on the container disk and are gone after a restart.
 install 2>&1 | tee -a "$LOGS/install.log"
 weights 2>&1 | tee -a "$LOGS/weights.log"
+if [[ -n "${THEAMA_COMPARE_RUN:-}" ]]; then
+  for step in $THEAMA_COMPARE_STEPS; do stage "step$step" checkpoint "$step"; done
+  exit 0
+fi
 stage smoke smoke
 stage plan plan
 stage candidates candidates
