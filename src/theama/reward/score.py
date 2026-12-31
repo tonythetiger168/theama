@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lazy VideoReward scorer wrapper.
+"""VideoReward scorer.
 
-Module import is CPU-safe (no torch/transformers at import time); heavy deps
-load inside functions so the sandbox test-suite can import this package.
+KlingTeam/VideoReward on Hugging Face is only a state dict plus a config, so
+``AutoModel.from_pretrained`` cannot load it. The model class and the prompt
+template live in the authors' repo, KwaiVGI/VideoAlign (MIT), which is used
+from a local checkout and not copied here:
 
-NOTE: the invocation in `_invoke` follows the KlingTeam/VideoReward model card
-(AutoModel + AutoProcessor, trust_remote_code). If the card's call signature
-has drifted, adjust ONLY `_invoke` — everything downstream (scores dict shape)
-stays stable. First local GPU run of scripts/score_eval_set.py --smoke is the
-verification step.
+    THEAMA_VIDEOALIGN_REPO    checkout of github.com/KwaiVGI/VideoAlign
+    THEAMA_VIDEOREWARD_PATH   download of KlingTeam/VideoReward
+    THEAMA_QWEN2VL_PATH       optional download of Qwen/Qwen2-VL-2B-Instruct
+
+It needs an old transformers release, so run scripts/score_eval_set.py from
+its own environment: requirements/videoreward.txt. Importing this module needs
+neither torch nor transformers.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,70 +38,67 @@ class ScoreResult:
         return {"overall": self.overall, "dims": self.dims}
 
 
+# VideoAlign's reward keys -> names used in scores.jsonl.
+_DIMS = {"VQ": "visual_quality", "MQ": "motion_quality", "TA": "text_alignment"}
+
+
+def _env_dir(name: str) -> str:
+    path = os.environ.get(name, "")
+    if not path or not Path(path).is_dir():
+        raise RuntimeError(f"{name} must point to a local directory (got {path!r})")
+    return path
+
+
 class VideoRewardScorer:
-    """Scores videos with a registered reward model. GPU required."""
+    """Scores videos with a registered reward model."""
 
     def __init__(self, spec_name: str = "videoreward", device: str = "cuda"):
         self.spec: RewardSpec = get_reward_spec(spec_name)
         self.device = device
         self._model = None
-        self._processor = None
 
     def load(self) -> None:
-        import torch  # noqa: F401  (lazy: GPU-only)
-        from transformers import AutoModel, AutoProcessor
+        repo = _env_dir("THEAMA_VIDEOALIGN_REPO")
+        checkpoint = _env_dir("THEAMA_VIDEOREWARD_PATH")
+        base = os.environ.get("THEAMA_QWEN2VL_PATH")
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        import inference as videoalign
 
-        self._model = (
-            AutoModel.from_pretrained(
-                self.spec.repo_id,
-                trust_remote_code=True,
-                torch_dtype=torch.bfloat16,
-            )
-            .to(self.device)
-            .eval()
-        )
-        self._processor = AutoProcessor.from_pretrained(
-            self.spec.repo_id, trust_remote_code=True
-        )
+        # Upstream hard-codes flash_attention_2; use PyTorch's own attention so
+        # flash-attn does not have to be compiled.
+        training_config = videoalign.TrainingConfig
+        load_configs = videoalign.load_configs_from_json
+
+        def sdpa_config(**kwargs):
+            return training_config(**{**kwargs, "disable_flash_attn2": True})
+
+        def local_base_configs(path):
+            data, train, model, lora, norm = load_configs(path)
+            if base:
+                model["model_name_or_path"] = base
+            return data, train, model, lora, norm
+
+        videoalign.TrainingConfig = sdpa_config
+        videoalign.load_configs_from_json = local_base_configs
+        try:
+            self._model = videoalign.VideoVLMRewardInference(checkpoint, device=self.device)
+        finally:
+            videoalign.TrainingConfig = training_config
+            videoalign.load_configs_from_json = load_configs
 
     def score(self, video_path: str, prompt: str) -> ScoreResult:
+        """``overall`` is the sum of the three normalised dimensions."""
         if self._model is None:
             self.load()
-        return self._invoke(video_path, prompt)
-
-    def _invoke(self, video_path: str, prompt: str) -> ScoreResult:
-        """Single backend-specific call site (see module docstring)."""
-        messages = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "video", "video": video_path},
-                    {"type": "text", "text": prompt},
-                ],
-            }
-        ]
-        # Model card pattern: processor builds inputs, model returns reward
-        # logits whose last position is the scalar score (multi-dim heads
-        # return a vector we map onto named dims).
-        inputs = self._processor.apply_chat_template(
-            messages, tokenize=True, return_dict=True, return_tensors="pt"
-        ).to(self.device)
         import torch
 
         with torch.inference_mode():
-            out = self._model(**inputs)
-        scores = out.logits[0, -1].float().cpu().tolist()
-        if isinstance(scores, float):
-            return ScoreResult(overall=scores)
-        dims = {
-            name: float(v)
-            for name, v in zip(
-                ("visual_quality", "temporal_consistency", "dynamic_degree",
-                 "text_alignment"),
-                scores,
-            )
-        }
-        return ScoreResult(overall=sum(scores) / len(scores), dims=dims)
+            reward = self._model.reward([str(Path(video_path).resolve())], [prompt])[0]
+        return ScoreResult(
+            overall=float(reward["Overall"]),
+            dims={name: float(reward[key]) for key, name in _DIMS.items()},
+        )
 
 
 def score_videos(

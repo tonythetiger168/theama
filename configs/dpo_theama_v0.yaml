@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# First Theama model: a small preference LoRA on Wan 2.2 TI2V-5B, sized for one
+# A40 overnight (scripts/runpod_train_v0.sh). configs/dpo_ti2v_5b.yaml is the
+# full recipe: 500 steps x 8 pairs at 720p would take days on the same card.
+dpo:
+  base_model: ti2v-5b
+  reward_model: videoreward
+  lora:
+    rank: 32
+    alpha: 32
+    dropout: 0.0
+    target_modules: [to_q, to_k, to_v, to_out.0]
+  train:
+    lr: 1.0e-4            # 1e-5 barely moves a zero-initialised LoRA in 150 steps
+    beta: 500
+    steps: 150
+    batch_pairs: 1
+    grad_accum: 4
+    save_every: 25
+    timestep_shift: 5.0   # same shift as the sampler
+    seed: 42

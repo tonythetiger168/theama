@@ -7,8 +7,8 @@ as training targets distilled from closed/community-license models.
 
 Picked 2026-11-24 (see docs/quality-path-wan3-h3.md):
 - VideoReward (KlingTeam, Apache-2.0): Qwen2-VL-2B-based multi-dimensional
-  video reward model. Dimensions cover visual quality, temporal consistency,
-  dynamic degree and text alignment. ~5GB bf16, fits beside TI2V-5B on 24GB.
+  video reward model. Dimensions: visual quality, motion quality, text
+  alignment. ~5GB bf16, fits beside TI2V-5B on 24GB.
 """
 
 from __future__ import annotations

@@ -330,3 +330,32 @@ def test_seed_base_override(monkeypatch, tmp_path):
     assert code == 0
     assert [s for _, s in calls["gen"]] == [5000, 5001]
     assert [r["seed"] for r in _manifest_rows(out_root / "p01")] == [5000, 5001]
+
+
+def test_cheap_clip_flags_local_weights_and_lora(monkeypatch, tmp_path):
+    """--model-path/--width/--height/--steps/--seconds/--lora reach the pipeline,
+    and the shorter clip is not rejected as truncated."""
+    seen = {}
+
+    class Pipe:
+        def load_lora_weights(self, folder, weight_name):
+            seen["lora"] = (folder, weight_name)
+
+    t2v = types.ModuleType("theama.inference.t2v")
+    t2v.load_pipeline = lambda model, model_path=None: (seen.update(path=model_path) or Pipe(), None)
+    t2v.generate_frames = lambda pipe, spec, prompt, **kw: seen.update(kw) or ["f"]
+    t2v.save_frames = lambda frames, d: Path(d).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setitem(sys.modules, "theama.inference.t2v", t2v)
+    monkeypatch.setattr("theama.inference.mux.mux_mp4",
+                        lambda d, target, fps: Path(target).write_bytes(b"x"))
+    monkeypatch.setattr(gc, "probe_mp4", lambda p: {
+        "video_codec": "h264", "fps": 24.0, "duration": 3.375, "has_audio": True})
+    prompts = tmp_path / "p.jsonl"
+    prompts.write_text('{"id": "A", "prompt": "a cat"}\n')
+    monkeypatch.setattr(sys, "argv", [
+        "gen_candidates.py", "--out", str(tmp_path / "out"), "--prompts", str(prompts),
+        "--candidates", "1", "--model-path", "/w", "--width", "832", "--height", "480",
+        "--steps", "30", "--seconds", "3.3", "--lora", "/x/theama.safetensors"])
+    assert gc.main() == 0
+    assert seen == {"path": "/w", "lora": ("/x", "theama.safetensors"), "seed": 1000,
+                    "num_frames": 81, "width": 832, "height": 480, "steps": 30}

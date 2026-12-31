@@ -1,0 +1,19 @@
+# Environment for scripts/score_eval_set.py (VideoReward), Python 3.10-3.11.
+# Kept apart from the generation/training environment: VideoAlign needs this
+# old transformers/trl pair. Code: github.com/KwaiVGI/VideoAlign (MIT) at
+# 219ab9db64c045e5181a2202d11f686439351292.
+torch==2.6.0
+torchvision==0.21.0
+transformers==4.45.2
+trl==0.8.6
+peft==0.10.0
+accelerate==0.34.2
+datasets==2.19.2
+pyarrow==17.0.0
+rich
+pandas
+numpy<2
+pillow
+safetensors
+av
+decord
