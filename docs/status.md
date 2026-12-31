@@ -249,10 +249,12 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
 
 ## Next steps (in order)
 
-0. **First Theama model (v0): the step-50 checkpoint is the candidate**
-   (2026-12-31). On 12 held-out prompts it wins 9 against base Wan 2.2, mean
-   reward +0.16; step 75 wins 7 and step 150 wins 5 (overtrained). Not in
-   Aevum yet: next are Tony's blind vote, then unused prompts (new approval).
+0. **First Theama model (v0): not accepted, failed the blind vote**
+   (2026-12-31). Step 50 wins 9 of 12 prompts on reward scores, but in Tony's
+   blind vote base Wan 2.2 won 5, v0 won 1, 5 were ties and 1 was unclear (bar:
+   65%). The reward model and Tony agreed on only 1 of the 6 decided prompts.
+   Do not plug v0 into Aevum. Proposed next, no GPU: Tony picks between
+   existing candidate clips to measure that agreement, before any retraining.
    Division of work: Aevum renders videos, Theama only makes models. v0 is a
    preference LoRA on TI2V-5B trained on self-generated clips; one script runs
    it end to end: `scripts/runpod_train_v0.sh`. Status, cost, what is and is
