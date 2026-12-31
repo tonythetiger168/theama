@@ -251,8 +251,7 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
 
 0. **First Theama model (v0): not accepted, failed the blind vote**
    (2026-12-31). Step 50 wins 9 of 12 prompts on reward scores, but in Tony's
-   blind vote base Wan 2.2 won 5, v0 won 1, 5 were ties and 1 was unclear (bar:
-   65%). The reward model and Tony agreed on only 1 of the 6 decided prompts.
+   blind vote base Wan 2.2 won 6, v0 won 1 and 5 were ties (bar: 65%). The reward model and Tony agreed on only 1 of the 7 decided prompts.
    Do not plug v0 into Aevum. Proposed next, no GPU: Tony picks between
    existing candidate clips to measure that agreement, before any retraining.
    Division of work: Aevum renders videos, Theama only makes models. v0 is a
