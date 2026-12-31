@@ -33,6 +33,10 @@ class EvalOutputGateTests(unittest.TestCase):
                 'theama.inference.t2v': infer}
         with tempfile.TemporaryDirectory() as d, patch.dict(sys.modules, mods):
             root = Path(d)
+            model = root / 'model'
+            model.mkdir()
+            (model / 'model_index.json').write_text('{}')
+            (model / 'weights.safetensors').write_bytes(b'weights')
             source = root / 'eval.jsonl'
             source.write_text(''.join(json.dumps(dict(id=i, prompt=i, category='motion')) + '\n'
                                       for i in ('one', 'two')))
@@ -40,7 +44,7 @@ class EvalOutputGateTests(unittest.TestCase):
             loader = importlib.util.spec_from_file_location('eval_gate', SCRIPT)
             mod = importlib.util.module_from_spec(loader)
             loader.loader.exec_module(mod)
-            with patch.object(sys, 'argv', [str(SCRIPT), '--out', str(out), '--eval-set', str(source)]):
+            with patch.object(sys, 'argv', [str(SCRIPT), '--out', str(out), '--eval-set', str(source), '--model-path', str(model)]):
                 if invalid:
                     with self.assertRaises(SystemExit):
                         mod.main()

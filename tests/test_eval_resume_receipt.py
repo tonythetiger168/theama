@@ -33,23 +33,29 @@ class ResumeTest(unittest.TestCase):
             loader.loader.exec_module(module)
             with tempfile.TemporaryDirectory() as d:
                 root = Path(d)
+                model = root / 'model'
+                model.mkdir()
+                (model / 'model_index.json').write_text('{}')
+                (model / 'weights.safetensors').write_bytes(b'weights')
+                snapshot = module.model_snapshot_sha256(model)
                 media = root / 'case.mp4'
                 media.write_bytes(b'original synthetic clip')
                 eval_set = root / 'eval.jsonl'
                 row = dict(id='case', prompt='original prompt', category='motion')
                 eval_set.write_text(json.dumps(row) + '\n')
                 manifest = root / 'manifest.jsonl'
-                request = dict(schema='theama.eval-request.v2', id='case', prompt='original prompt',
-                               model='ti2v-5b', seed=42, model_path=None, no_offload=False,
+                request = dict(schema='theama.eval-request.v3', row=row,
+                               model='ti2v-5b', seed=42, model_path=str(model), no_offload=False,
+                               model_snapshot_sha256=snapshot,
                                spec=vars(spec), negative_prompt='negative-v1')
                 digest = hashlib.sha256(json.dumps(request, ensure_ascii=False, sort_keys=True,
                     allow_nan=False, separators=(',', ':')).encode()).hexdigest()
-                record = dict(id='case', request_sha256=digest,
+                record = dict(id='case', request_sha256=digest, model_snapshot_sha256=snapshot,
                               media_sha256=hashlib.sha256(media.read_bytes()).hexdigest(),
                               audio_source='synthetic_silence', av_sync_verified=False)
                 def run(extra=()):
                     with patch.object(sys, 'argv', [str(SCRIPT), '--out', d,
-                                      '--eval-set', str(eval_set), *extra]):
+                                      '--eval-set', str(eval_set), '--model-path', str(model), *extra]):
                         return module.main()
                 manifest.write_text(json.dumps(record) + '\n')
                 self.assertEqual(run(), 0)

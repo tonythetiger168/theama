@@ -51,6 +51,14 @@ def _write_eval_set(path: Path) -> None:
     )
 
 
+def _model_fixture(root: Path) -> Path:
+    model = root / "model"
+    model.mkdir(exist_ok=True)
+    (model / "model_index.json").write_text("{}")
+    (model / "weights.safetensors").write_bytes(b"weights")
+    return model
+
+
 def _run_main(monkeypatch, tmp_path, probe_map, extra_args=(), regen_map=None):
     """Run ge.main() with fake probe/mux/pipeline. probe_map: filename →
     info dict or Exception instance. regen_map: filename → info the fake
@@ -105,6 +113,7 @@ def _run_main(monkeypatch, tmp_path, probe_map, extra_args=(), regen_map=None):
     argv = [
         "gen_eval_set.py", "--model", "ti2v-5b",
         "--eval-set", str(eval_set), "--out", str(out_dir),
+        "--model-path", str(_model_fixture(tmp_path)),
         *extra_args,
     ]
     monkeypatch.setattr(sys, "argv", argv)
@@ -154,12 +163,15 @@ def test_probe_ok_requires_aac_audio():
 
 
 def _write_receipts(out_dir: Path) -> None:
-    args = ge.argparse.Namespace(model="ti2v-5b", seed=42, model_path=None, no_offload=False)
+    model = _model_fixture(out_dir.parent)
+    snapshot = ge.model_snapshot_sha256(model)
+    args = ge.argparse.Namespace(model="ti2v-5b", seed=42, model_path=str(model), no_offload=False)
     receipts = []
     for row in ROWS:
         target = out_dir / f"{row['id']}.mp4"
         receipts.append(dict(id=row["id"], media_sha256=ge.file_sha256(target),
-                             request_sha256=ge.request_sha256(row, args, ge.MODELS[args.model]),
+                             request_sha256=ge.request_sha256(row, args, ge.MODELS[args.model], snapshot),
+                             model_snapshot_sha256=snapshot,
                              audio_source="synthetic_silence", av_sync_verified=False))
     (out_dir / "manifest.jsonl").write_text(
         "".join(json.dumps(rec) + "\n" for rec in receipts), encoding="utf-8")

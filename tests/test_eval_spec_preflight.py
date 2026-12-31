@@ -41,16 +41,16 @@ class EvalSpecPreflightTest(unittest.TestCase):
         self.args = argparse.Namespace(model='ti2v-5b', seed=42, model_path=None, no_offload=False)
 
     def test_full_spec_changes_invalidate_receipt(self):
-        original = self.module.request_sha256(self.row, self.args, self.spec)
+        original = self.module.request_sha256(self.row, self.args, self.spec, 'a' * 64)
         for key, value in [('width', 720), ('height', 1280), ('steps', 40), ('guidance_scale', 3.0)]:
             with self.subTest(key=key):
                 changed = types.SimpleNamespace(**{**vars(self.spec), key: value})
-                self.assertNotEqual(original, self.module.request_sha256(self.row, self.args, changed))
+                self.assertNotEqual(original, self.module.request_sha256(self.row, self.args, changed, 'a' * 64))
 
     def test_negative_prompt_changes_invalidate_receipt(self):
-        original = self.module.request_sha256(self.row, self.args, self.spec)
+        original = self.module.request_sha256(self.row, self.args, self.spec, 'a' * 64)
         with patch.object(self.module, 'DEFAULT_NEGATIVE_PROMPT', 'negative-v2', create=True):
-            self.assertNotEqual(original, self.module.request_sha256(self.row, self.args, self.spec))
+            self.assertNotEqual(original, self.module.request_sha256(self.row, self.args, self.spec, 'a' * 64))
 
     def test_i2v_rejected_without_engine_initialization(self):
         with tempfile.TemporaryDirectory() as d:

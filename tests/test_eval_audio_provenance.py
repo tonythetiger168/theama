@@ -43,6 +43,11 @@ class AudioProvenanceTest(unittest.TestCase):
         loader.loader.exec_module(self.mod)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.model = Path(tmp.name) / 'model'
+        self.model.mkdir()
+        (self.model / 'model_index.json').write_text('{}')
+        (self.model / 'weights.safetensors').write_bytes(b'weights')
+        self.snapshot = self.mod.model_snapshot_sha256(self.model)
         self.out = Path(tmp.name) / 'out'
         self.source = Path(tmp.name) / 'eval.jsonl'
         self.row = dict(id='case', prompt='scene', category='motion')
@@ -50,16 +55,17 @@ class AudioProvenanceTest(unittest.TestCase):
 
     def run_cli(self):
         with patch.object(sys, 'argv', [str(SCRIPT), '--out', str(self.out),
-                                       '--eval-set', str(self.source)]):
+                                       '--eval-set', str(self.source), '--model-path', str(self.model)]):
             return self.mod.main()
 
     def make_receipt(self, **fields):
         self.out.mkdir(exist_ok=True)
         target = self.out / 'case.mp4'
         target.write_bytes(b'original')
-        args = argparse.Namespace(model='ti2v-5b', seed=42, model_path=None, no_offload=False)
+        args = argparse.Namespace(model='ti2v-5b', seed=42, model_path=str(self.model), no_offload=False)
         rec = dict(id='case', media_sha256=self.mod.file_sha256(target),
-                   request_sha256=self.mod.request_sha256(self.row, args, self.spec), **fields)
+                   request_sha256=self.mod.request_sha256(self.row, args, self.spec, self.snapshot),
+                   model_snapshot_sha256=self.snapshot, **fields)
         (self.out / 'manifest.jsonl').write_text(json.dumps(rec) + '\n')
         return target
 

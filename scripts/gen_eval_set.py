@@ -19,6 +19,8 @@ import argparse
 import hashlib
 import json
 import math
+import os
+import stat
 import sys
 import tempfile
 import time
@@ -83,19 +85,73 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def request_sha256(row: dict, args: argparse.Namespace, spec) -> str:
-    # Version 2 binds all ModelSpec fields and the default negative prompt.
+def model_snapshot_sha256(root: Path) -> str:
+    """Hash local Diffusers files (including file symlinks in HF snapshots)."""
+    root = root.resolve(strict=True)
+    if not root.is_dir() or not (root / "model_index.json").is_file():
+        raise ValueError("Expected a local Diffusers model directory")
+    files = []
+
+    def fail_walk(exc):
+        raise exc
+
+    for directory, dirs, names in os.walk(root, onerror=fail_walk):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in dirs:
+            if (Path(directory) / name).is_symlink():
+                raise ValueError("Directory symlinks are not supported in model snapshots")
+        for name in sorted(names):
+            if name == ".git":
+                continue
+            path = Path(directory) / name
+            before = path.stat()
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError("Model snapshot contains a non-regular file")
+            digest = file_sha256(path)
+            after = path.stat()
+            def identity(st):
+                return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+            if identity(before) != identity(after):
+                raise ValueError("Model file changed during hashing")
+            files.append((path.relative_to(root).as_posix(), before.st_size, digest))
+    if not any(name.endswith((".safetensors", ".bin")) for name, _, _ in files):
+        raise ValueError("No model weights found in local snapshot")
+    payload = {"schema": "theama.model-snapshot.v1", "files": sorted(files)}
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def resolve_model_snapshot(args, spec):
+    """Resolve a single local snapshot; never download during eval preflight."""
+    try:
+        if args.model_path is None:
+            from huggingface_hub import snapshot_download
+            source = snapshot_download(repo_id=spec.repo_id, local_files_only=True)
+        else:
+            source = args.model_path
+        path = Path(source).resolve(strict=True)
+        return path, model_snapshot_sha256(path)
+    except Exception as exc:
+        raise SystemExit(f"Cannot verify local model snapshot: {exc}. "
+                         "Prepare a complete local model before running eval.") from exc
+
+
+def request_sha256(row: dict, args: argparse.Namespace, spec, model_snapshot: str) -> str:
+    # Version 3 binds the entire eval row and the local model contents.
     # Older receipts intentionally fail closed; their media is preserved.
-    payload = {"schema": "theama.eval-request.v2", "id": row["id"],
-               "prompt": row["prompt"], "model": args.model, "seed": args.seed,
+    payload = {"schema": "theama.eval-request.v3", "row": row,
+               "model": args.model, "seed": args.seed, "model_snapshot_sha256": model_snapshot,
                "model_path": args.model_path, "no_offload": args.no_offload,
                "spec": vars(spec), "negative_prompt": DEFAULT_NEGATIVE_PROMPT}
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
                                       allow_nan=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def resume_ok(target, receipt, request_hash, spec):
+def resume_ok(target, receipt, request_hash, spec, *, expected_model_snapshot=None):
     if not isinstance(receipt, dict) or receipt.get("request_sha256") != request_hash:
+        return False
+    if (expected_model_snapshot is not None
+            and receipt.get("model_snapshot_sha256") != expected_model_snapshot):
         return False
     if (receipt.get("audio_source") != "synthetic_silence"
             or receipt.get("av_sync_verified") is not False):
@@ -115,7 +171,7 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=None, help="only first N prompts")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--model-path", default=None,
-                    help="local Diffusers checkout; default resolves the HF repo id")
+                    help="local Diffusers checkout; default uses an already cached HF snapshot")
     ap.add_argument("--no-offload", action="store_true",
                     help="keep the whole pipeline on GPU (fast, needs 40GB+ for A14B)")
     args = ap.parse_args()
@@ -142,12 +198,14 @@ def main() -> int:
     if not rows or len({row["id"] for row in rows}) != len(rows):
         raise SystemExit("Empty eval set or duplicate case ID.")
 
+    model_path, model_snapshot = resolve_model_snapshot(args, spec)
     pending = []
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
         if target.exists() or row["id"] in receipts:
             if resume_ok(target, receipts.get(row["id"]),
-                         request_sha256(row, args, spec), spec):
+                         request_sha256(row, args, spec, model_snapshot), spec,
+                         expected_model_snapshot=model_snapshot):
                 print(f"[skip] {row['id']} already OK")
                 continue
             raise SystemExit(f"Unverified existing output for {row['id']}; "
@@ -159,8 +217,10 @@ def main() -> int:
         from theama.inference.t2v import generate_frames, load_pipeline, save_frames
 
         pipe, _ = load_pipeline(
-            args.model, offload=not args.no_offload, model_path=args.model_path
+            args.model, offload=not args.no_offload, model_path=str(model_path)
         )
+        if model_snapshot_sha256(model_path) != model_snapshot:
+            raise SystemExit("Model snapshot changed during pipeline load; no receipt issued.")
 
     for row in pending:
         t0 = time.time()
@@ -179,7 +239,8 @@ def main() -> int:
             "id": row["id"],
             "model": args.model,
             "seed": args.seed,
-            "request_sha256": request_sha256(row, args, spec),
+            "request_sha256": request_sha256(row, args, spec, model_snapshot),
+            "model_snapshot_sha256": model_snapshot,
             "media_sha256": file_sha256(target),
             # M1 mux creates silent AAC; a valid container is not event-level AV sync.
             "audio_source": "synthetic_silence",
@@ -198,7 +259,8 @@ def main() -> int:
     for row in rows:
         target = out_dir / f"{row['id']}.mp4"
         if not resume_ok(target, receipts.get(row["id"]),
-                         request_sha256(row, args, spec), spec):
+                         request_sha256(row, args, spec, model_snapshot), spec,
+                         expected_model_snapshot=model_snapshot):
             failed.append(row["id"])
     summary = {
         "model": args.model,
