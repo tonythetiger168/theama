@@ -41,6 +41,28 @@ LTX-2.x Community License：年營收 ≥ $10M 的組織需付費協議；fine-t
 可能另需授權。對「無限制開源」定位不合。同樣僅借架構概念（雙流 DiT、
 雙向 cross-attention、two-stage 上 4K），clean-room 自實作。
 
+## 為什麼不能用商用影片平台的成片訓練（2026-12-31 核對）
+
+「成片歸使用者所有」不等於「可以拿去訓練其他模型」。同一支片混用多個模型時，
+各模型的條款**疊加**，混用不會讓限制消失。以下成片一律不進 Theama（含 Wan 2.2
+LoRA 線與 Theama-MAGI 線）的訓練集：
+
+| 來源 | 條款 | 結論 |
+|---|---|---|
+| Wan 4.0 / HappyWan | 未釋出權重（截至 2026-12）；[萬相網頁版協議](https://terms.alicdn.com/legal-agreement/terms/common_product_agreement/20230829115805343/20230829115805343.html) 3.1.4(4) 禁止用生成內容開發競品，含訓練 AI 模型 | 不可用；與 Apache-2.0 的 Wan 2.2 是兩回事 |
+| Seedance / Seedream | [豆包模型服務協議](https://docs.volcengine.com/docs/ark/doubao-model-service-agreement?lang=zh) 2.4 限制以生成內容開發、訓練其他模型 | 不可用，含當作分鏡或 i2v 首幀 |
+| MAGI-2 正式版 | [MAGI Model Community License](https://huggingface.co/sand-ai/MAGI-2/raw/main/LICENSE) V.2：未經書面授權不得以 Output 訓練其他模型 | 不可用 |
+| MAGI-2 Preview | Apache-2.0，無輸出限制 | 授權上可用，須有逐片來源紀錄 |
+
+聚合平台（例如 [LibTV](https://www.libtv.com/statement/29a01291e3b54f5b999322cfe4fa8dee)）
+的協議把生成內容歸給使用者（6.2.1），但另要求遵守第三方條款（2.7）。
+
+**未確認：** 各家自有條款經由聚合平台使用時是否原樣適用，需向平台書面確認。
+以上是工程端的條款核對，不是法律意見。
+
+**可行替代：** 用自有劇本／提示詞以 Wan 2.2（Apache-2.0）重新生成，不沿用上述模型的
+分鏡圖；或取得平台與各模型方的書面同意後，附證明再重新評估。
+
 ## Theama 技術棧授權表
 
 | 元件 | 來源 | 授權 | 備註 |
