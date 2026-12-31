@@ -249,10 +249,10 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
 
 ## Next steps (in order)
 
-0. **First Theama model (v0) trained 2026-12-30; it does not beat base Wan 2.2.**
-   A40, 10.5 h, about $6.2, pod deleted. 5 of 12 held-out prompts won, mean
-   reward -0.07; the curve points to overtraining after about step 60. Next,
-   needs a new approval: score the step 50 and 75 checkpoints.
+0. **First Theama model (v0): the step-50 checkpoint is the candidate**
+   (2026-12-31). On 12 held-out prompts it wins 9 against base Wan 2.2, mean
+   reward +0.16; step 75 wins 7 and step 150 wins 5 (overtrained). Not in
+   Aevum yet: next are Tony's blind vote, then unused prompts (new approval).
    Division of work: Aevum renders videos, Theama only makes models. v0 is a
    preference LoRA on TI2V-5B trained on self-generated clips; one script runs
    it end to end: `scripts/runpod_train_v0.sh`. Status, cost, what is and is
