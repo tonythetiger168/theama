@@ -11,7 +11,7 @@ Local GPU usage:
 Resumable: only receipt-bound, probe-valid MP4s are skipped.
 Receipt-bound staging can be recovered; ambiguous outputs are preserved.
 Staging retains a separate media copy; one writer per output directory.
-Run one writer per output directory.
+Concurrent writers to the same output directory are rejected.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from theama.inference.config import DEFAULT_NEGATIVE_PROMPT, MODELS  # noqa: E40
 from theama.inference.mux import mux_mp4, probe_mp4  # noqa: E402
 from theama.inference.eval_commit import (  # noqa: E402
     atomic_jsonl, case_stage, recover_stage, write_stage_receipt,
+    output_writer, OutputWriterBusy,
 )
 
 
@@ -192,6 +193,14 @@ def main() -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    try:
+        with output_writer(out_dir):
+            return _run_eval(args, spec, rows, out_dir)
+    except OutputWriterBusy as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+def _run_eval(args, spec, rows, out_dir) -> int:
     manifest_path = out_dir / "manifest.jsonl"
     receipts = {}
     if manifest_path.exists():

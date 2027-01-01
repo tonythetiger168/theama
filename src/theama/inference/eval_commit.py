@@ -1,8 +1,38 @@
+import errno
 import json
 import os
 import shutil
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+
+
+class OutputWriterBusy(RuntimeError):
+    """A cooperating eval process already owns the output directory."""
+
+
+@contextmanager
+def output_writer(out_dir):
+    """Hold a process-lifetime OS lock from manifest read through publication.
+
+    Leave the lock file in place: unlinking a live inode can split the lock.
+    The OS releases the lock on process exit, including abnormal termination.
+    Requires a local filesystem with working advisory file locks.
+    """
+    with (out_dir / '.eval-writer.lock').open('a+b') as handle:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise OutputWriterBusy('Output directory already has an active eval writer') from exc
+            raise
+        yield
 
 
 def atomic_jsonl(path, records):
