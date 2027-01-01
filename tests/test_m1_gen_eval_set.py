@@ -216,7 +216,10 @@ def test_resume_preserves_unverified_media(monkeypatch, tmp_path, bad):
     assert code == 1
     assert calls["load"] == 0 and not calls["gen"] and not calls["mux"]
     assert {name: (out / name).read_bytes() for name in before} == before
-    assert set(p.name for p in out.iterdir()) == set(before) | {"summary.json"}
+    assert set(p.name for p in out.iterdir()) == set(before) | {"summary.json", ".eval-writer.lock"}
+    # The lock inode must remain stable, and the process lock must be released.
+    with ge.output_writer(out):
+        assert (out / ".eval-writer.lock").is_file()
     summary = json.loads((out / "summary.json").read_text())
     assert summary["blocked"] == summary["failed"] == ["p02"] and summary["ok"] == 1
 
