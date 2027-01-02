@@ -60,12 +60,20 @@ def test_progressive_speech_fidelity_ladder_16k_to_48k():
 def test_speaker_bank_rights_gate_and_zero_init_conditioner():
     bank = SpeakerBank()
     emb = torch.randn(32)
-    profile = bank.register("narrator_tw", emb, rights_verified=True)
+    profile = bank.register("narrator_tw", emb, rights_verified=True,
+                            license_note="synthetic unit-test fixture",
+                            rights_evidence_ref="test-fixture:consent-record")
     assert profile.rights_verified is True
     assert bank.swap("narrator_tw") is emb
 
     with pytest.raises(ValueError, match="verified commercial voice rights"):
         bank.register("unverified_clone", emb, rights_verified=False)
+
+    with pytest.raises(ValueError, match="verified commercial voice rights"):
+        bank.register("implicit_rights", emb)
+    with pytest.raises(ValueError, match="verified commercial voice rights"):
+        bank.register("missing_evidence", emb, rights_verified=True)
+    assert profile.rights_evidence_ref == "test-fixture:consent-record"
 
     torch.manual_seed(0)
     cond_mod = SpeakerConditioner(speaker_dim=32, cond_dim=64)

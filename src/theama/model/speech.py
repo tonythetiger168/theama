@@ -179,15 +179,16 @@ class SpeakerProfile:
 
     name: str
     embedding: torch.Tensor
-    rights_verified: bool = True
-    license_note: str = "self-recorded / cleared commercial rights"
+    rights_verified: bool = False
+    license_note: str = ""
+    rights_evidence_ref: str = ""
 
 
 class SpeakerBank:
     """Hot-swappable speaker timbre bank for Film multi-speaker & Avatar voice lines.
 
-    Enforces ``rights_verified=True`` by default so uncleared third-party
-    voices cannot be silently registered for commercial synthesis.
+    Requires an explicit rights attestation and external evidence reference.
+    This checks presence, not authenticity or legal sufficiency of evidence.
     """
 
     def __init__(self) -> None:
@@ -198,10 +199,13 @@ class SpeakerBank:
         name: str,
         embedding: torch.Tensor,
         *,
-        rights_verified: bool = True,
-        license_note: str = "self-recorded / cleared commercial rights",
+        rights_verified: bool = False,
+        license_note: str = "",
+        rights_evidence_ref: str = "",
     ) -> SpeakerProfile:
-        if not rights_verified:
+        if (rights_verified is not True or not isinstance(license_note, str)
+                or not license_note.strip() or not isinstance(rights_evidence_ref, str)
+                or not rights_evidence_ref.strip()):
             raise ValueError(
                 f"refusing to register speaker {name!r} without verified commercial voice rights"
             )
@@ -214,6 +218,7 @@ class SpeakerBank:
             embedding=embedding,
             rights_verified=True,
             license_note=license_note,
+            rights_evidence_ref=rights_evidence_ref,
         )
         self.entries[name] = profile
         return profile
