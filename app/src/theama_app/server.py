@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from theama_app import __version__
 from theama_app.jobs import queue
 from theama_app.routes import avatar, image, video
+from theama_app.private_video import build_router
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Theama App", version=__version__, lifespan=lifespan)
 app.include_router(image.router)
 app.include_router(video.router)
+app.include_router(build_router())
 app.include_router(avatar.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
