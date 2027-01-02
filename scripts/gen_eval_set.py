@@ -168,6 +168,30 @@ def resume_ok(target, receipt, request_hash, spec, *, expected_model_snapshot=No
         return False
 
 
+def validate_eval_rows(rows, limit):
+    """Reject invalid generation requests before allocating an output or loading a model."""
+    if limit is not None and (type(limit) is not int or limit <= 0):
+        raise ValueError('--limit must be a positive integer')
+    selected = rows if limit is None else rows[:limit]
+    if not selected:
+        raise ValueError('Empty eval set')
+    seen = set()
+    for index, row in enumerate(selected, 1):
+        if not isinstance(row, dict):
+            raise ValueError(f'Invalid eval row {index}')
+        case_id = row.get('id')
+        case_stage(Path('.'), case_id)
+        if case_id in seen:
+            raise ValueError('Duplicate eval case ID')
+        seen.add(case_id)
+        for field in ('prompt', 'category'):
+            if not isinstance(row.get(field), str) or not row[field].strip():
+                raise ValueError(f'Invalid eval row {index}: {field}')
+        # request_sha256 serializes the full row with allow_nan=False.
+        json.dumps(row, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    return selected
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="ti2v-5b", choices=sorted(MODELS))
@@ -187,9 +211,10 @@ def main() -> int:
             "I2V eval needs conditioning frames; T2V eval set is text-only. "
             "Use --model ti2v-5b (its TI2V weights run text-only) for now."
         )
-    rows = load_eval_set(Path(args.eval_set))
-    if args.limit:
-        rows = rows[: args.limit]
+    try:
+        rows = validate_eval_rows(load_eval_set(Path(args.eval_set)), args.limit)
+    except (ValueError, TypeError, OSError) as exc:
+        raise SystemExit(f"Invalid eval set: {exc}") from exc
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 

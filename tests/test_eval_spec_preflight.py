@@ -64,5 +64,42 @@ class EvalSpecPreflightTest(unittest.TestCase):
             self.assertFalse(out.exists())
 
 
+    def test_invalid_limit_does_not_allocate_output_or_initialize_engine(self):
+        for limit in ('0', '-1'):
+            with self.subTest(limit=limit), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                source = root / 'eval.jsonl'
+                source.write_text(json.dumps(self.row) + '\n')
+                out = root / 'out'
+                argv = [str(SCRIPT), '--out', str(out), '--eval-set', str(source), '--limit', limit]
+                with patch.object(sys, 'argv', argv):
+                    with self.assertRaisesRegex(SystemExit, 'positive integer'):
+                        self.module.main()
+                self.assertFalse(out.exists())
+
+    def test_invalid_later_row_rejected_before_any_generation(self):
+        bad_rows = [
+            None, [], dict(self.row, id='two', prompt=' '),
+            dict(self.row, id='two', category=None), dict(self.row, id='../bad'),
+            dict(self.row, id='two', metadata={'score': float('nan')}), self.row,
+        ]
+        for row in bad_rows:
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                source = root / 'eval.jsonl'
+                source.write_text(json.dumps(self.row) + '\n' + json.dumps(row) + '\n')
+                out = root / 'out'
+                with patch.object(sys, 'argv', [str(SCRIPT), '--out', str(out), '--eval-set', str(source)]):
+                    with self.assertRaisesRegex(SystemExit, 'Invalid eval set'):
+                        self.module.main()
+                self.assertFalse(out.exists())
+
+    def test_positive_limit_checks_selected_prefix_only(self):
+        self.assertEqual(self.module.validate_eval_rows([self.row, None], 1), [self.row])
+        self.assertEqual(self.module.validate_eval_rows([self.row], None), [self.row])
+        with self.assertRaisesRegex(ValueError, 'Empty eval set'):
+            self.module.validate_eval_rows([], None)
+
+
 if __name__ == '__main__':
     unittest.main()
