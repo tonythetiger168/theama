@@ -111,11 +111,19 @@ def mux_mp4(
     return out_path
 
 
-def probe_mp4(path: str | Path) -> dict:
-    """ffprobe an MP4: codecs, geometry, fps, HDR tags, audio presence."""
+def _stream_duration(stream: dict) -> float | None:
+    try:
+        return float(stream.get("duration"))
+    except (TypeError, ValueError):
+        return None
+
+
+def probe_mp4(path: str | Path, *, decode_frames: bool = False) -> dict:
+    """ffprobe an MP4: metadata; optionally decode to verify frame completeness."""
     ffprobe = _require("ffprobe")
     proc = subprocess.run(
         [ffprobe, "-v", "error", "-print_format", "json",
+         *(["-count_frames"] if decode_frames else []),
          "-show_streams", "-show_format", str(path)],
         capture_output=True, text=True,
     )
@@ -127,7 +135,17 @@ def probe_mp4(path: str | Path) -> dict:
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
     num, _, den = str(video.get("avg_frame_rate", "0/1")).partition("/")
     fps = float(num) / float(den) if float(den or 0) else 0.0
+    frame_count = video.get("nb_frames")
+    frame_count = int(frame_count) if isinstance(frame_count, str) and frame_count.isascii() and frame_count.isdecimal() else None
+    if decode_frames:
+        read_count = video.get("nb_read_frames")
+        read_count = int(read_count) if isinstance(read_count, str) and read_count.isascii() and read_count.isdecimal() else None
+        # FFprobe may exit zero despite decode errors or incomplete media.
+        # A header count alone cannot prove that all frames can be read.
+        if proc.stderr.strip() or read_count is None or read_count != frame_count:
+            frame_count = None
     return {
+        "video_frame_count": frame_count,
         "video_codec": video.get("codec_name"),
         "width": video.get("width"),
         "height": video.get("height"),
@@ -137,6 +155,8 @@ def probe_mp4(path: str | Path) -> dict:
         "color_transfer": video.get("color_transfer"),
         "color_primaries": video.get("color_primaries"),
         "duration": float(data.get("format", {}).get("duration", 0.0)),
+        "video_duration": _stream_duration(video),
+        "audio_duration": _stream_duration(audio),
         "has_audio": bool(audio),
         "audio_codec": audio.get("codec_name"),
         "audio_sample_rate": int(audio.get("sample_rate", 0) or 0),
