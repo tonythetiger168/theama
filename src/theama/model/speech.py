@@ -90,18 +90,18 @@ WHISPER_ALIGN = SpeechBackboneSpec(
     streaming=True,
 )
 
-LATENTSYNC_FALLBACK = SpeechBackboneSpec(
-    name="latentsync_fallback",
+THEAMA_AUDIO_DRIVE = SpeechBackboneSpec(
+    name="theama_audio_drive",
     role="lip_sync",
-    repo_id="ByteDance/LatentSync",
+    repo_id="theama/audio-drive-lipsync",
     license="Apache-2.0",
-    sample_rate=16000,
-    channels=1,
-    streaming=False,
+    sample_rate=44100,
+    channels=2,
+    streaming=True,
 )
 
 SPEECH_REGISTRY: dict[str, SpeechBackboneSpec] = {
-    spec.name: spec for spec in (THEAMA_SPEECH_DIT, WHISPER_ALIGN, LATENTSYNC_FALLBACK)
+    spec.name: spec for spec in (THEAMA_SPEECH_DIT, WHISPER_ALIGN, THEAMA_AUDIO_DRIVE)
 }
 
 

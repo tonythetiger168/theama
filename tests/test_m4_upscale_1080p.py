@@ -222,4 +222,126 @@ def test_progressive_1080p_2k_4k_8k_ladder_specs():
         stages_for_target("16k")
 
 
+def test_upscale_wan_frames_end_to_end_and_tiled_vae():
+    import types
+    import numpy as np
+    from theama.inference.config import MODELS
+    from theama.inference.upscale_4k import upscale_wan_frames
+
+    class _FakeVAE(nn.Module):
+        def __init__(self, channels: int = 48):
+            super().__init__()
+            self.dummy = nn.Parameter(torch.zeros(1))
+            self.config = types.SimpleNamespace(
+                latents_mean=[0.0] * channels, latents_std=[1.0] * channels
+            )
+            self.tiling_enabled = False
+            self.channels = channels
+
+        def enable_tiling(self):
+            self.tiling_enabled = True
+
+        def encode(self, video_in: torch.Tensor):
+            # (1, 3, T, H, W) -> (1, C, T, H//16, W//16)
+            b, _, t, h, w = video_in.shape
+            z = torch.zeros(b, self.channels, t, h // 16, w // 16, device=video_in.device)
+            return types.SimpleNamespace(latent_dist=types.SimpleNamespace(mean=z))
+
+        def decode(self, z: torch.Tensor):
+            b, _, t, h, w = z.shape
+            px = torch.zeros(b, 3, t, h * 16, w * 16, device=z.device)
+            return types.SimpleNamespace(sample=px)
+
+    class _FakeWanTransformer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = nn.Parameter(torch.ones(1))
+
+        def forward(self, *, hidden_states, timestep, encoder_hidden_states,
+                    encoder_hidden_states_image=None, return_dict=False):
+            del timestep, encoder_hidden_states, encoder_hidden_states_image
+            out = hidden_states * 0.5
+            return (out,) if return_dict is False else out
+
+    class _FakePipe:
+        def __init__(self):
+            self.vae = _FakeVAE(channels=48)
+            self.transformer = _FakeWanTransformer()
+
+        def encode_prompt(self, *, prompt, negative_prompt=None,
+                          do_classifier_free_guidance=True, device=None, dtype=None):
+            del prompt, negative_prompt, do_classifier_free_guidance
+            c = torch.zeros(1, 4, 4096, device=device, dtype=dtype)
+            return c, c.clone()
+
+    pipe = _FakePipe()
+    spec = MODELS["ti2v-5b"]
+    frames = np.zeros((2, 64, 96, 3), dtype=np.uint8)
+    mini_8k = [
+        UpscaleStage("mini1080", 128, 96, denoise_strength=0.30, tiled=False),
+        UpscaleStage("mini8k", 192, 128, denoise_strength=0.20, tiled=True),
+    ]
+    out = upscale_wan_frames(
+        pipe, spec, frames, "taipei night market",
+        target="8k", num_steps=2, seed=7,
+        tile_size_latents=6, tile_overlap_latents=2, stages=mini_8k,
+    )
+    assert pipe.vae.tiling_enabled is True, "tiled 4K/8K stage must enable Wan VAE tiling"
+    assert out.shape == (2, 128, 192, 3) and out.dtype == np.uint8
+
+
+def test_pipeline_cli_resolution_8k_and_audio_and_hls_8k_ladder(monkeypatch, tmp_path):
+    import sys
+    import types
+    from theama.inference import pipeline
+    from theama.inference.hls import build_ladder
+    from theama.model.dit import BackboneConfig, VideoBackbone
+
+    # HLS 8K master includes 4320p AV1 HDR10 at top while 4K remains unchanged
+    rungs_8k = build_ladder(7680, 4320, hdr="hdr10")
+    assert [r["name"] for r in rungs_8k] == ["4320p", "2160p", "1080p", "720p", "480p"]
+    assert rungs_8k[0]["vcodec"] == "av1" and rungs_8k[0]["hdr"] == "hdr10"
+    assert all(r["hdr"] is None for r in rungs_8k[1:])
+
+    # Wan CLI wires --resolution 8k -> upscale_wan_frames and --audio -> mux_mp4
+    calls = {"upscale": [], "mux": []}
+    fake_t2v = types.ModuleType("theama.inference.t2v")
+    fake_t2v.load_pipeline = lambda model, offload=True: ("PIPE", None)
+    fake_t2v.generate_frames = lambda pipe, spec, prompt, seed=0, num_frames=1: ["f0"]
+    fake_t2v.save_frames = lambda frames, d: d
+    monkeypatch.setitem(sys.modules, "theama.inference.t2v", fake_t2v)
+
+    def fake_upscale(pipe, spec, frames, prompt, *, target="8k", seed=42, **kw):
+        calls["upscale"].append({"pipe": pipe, "model": spec.name, "target": target, "seed": seed})
+        return ["f0_8k"]
+
+    import theama.inference.upscale_4k as up_mod
+    monkeypatch.setattr(up_mod, "upscale_wan_frames", fake_upscale)
+    monkeypatch.setattr(
+        pipeline, "mux_mp4",
+        lambda d, out, fps=24, audio_wav=None: calls["mux"].append({"out": out, "audio": audio_wav}),
+    )
+    monkeypatch.setattr(
+        pipeline, "probe_mp4",
+        lambda out: {"width": 7680, "height": 4320, "duration": 5.0, "fps": 24.0, "audio_codec": "aac"},
+    )
+    out_mp4 = str(tmp_path / "out_8k.mp4")
+    wav = str(tmp_path / "speech.wav")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["pipeline", "--prompt", "night rain", "--out", out_mp4, "--resolution", "8k", "--audio", wav],
+    )
+    assert pipeline.main() == 0
+    assert calls["upscale"] == [{"pipe": "PIPE", "model": "ti2v-5b", "target": "8k", "seed": 42}]
+    assert calls["mux"] == [{"out": out_mp4, "audio": wav}]
+
+    # VideoBackbone.generate(..., target_resolution="8k") also delegates to upscale_wan_frames
+    bb = VideoBackbone(BackboneConfig(), dev=True)
+    fake_pipe = lambda **kw: types.SimpleNamespace(frames=[["f_base"]])
+    res = bb.generate(fake_pipe, prompt="test", seed=9, target_resolution="8k")
+    assert res == ["f0_8k"]
+    assert calls["upscale"][-1]["target"] == "8k"
+
+
+
 

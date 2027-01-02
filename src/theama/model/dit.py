@@ -50,8 +50,9 @@ class VideoBackbone:
 
     @torch.no_grad()
     def generate(self, pipe, prompt: str, seconds: int = 5, size=(1280, 720), fps: int = 24,
-                 seed: int | None = None, negative_prompt: str = ""):
-        """Run one base-generation pass. Returns decoded frames (uint8 tensor T,H,W,C)."""
+                 seed: int | None = None, negative_prompt: str = "",
+                 target_resolution: str = "native"):
+        """Run one base-generation pass, optionally regenerating up to 1080p/2K/4K/8K."""
         generator = torch.Generator().manual_seed(seed) if seed is not None else None
         out = pipe(
             prompt=prompt,
@@ -62,4 +63,19 @@ class VideoBackbone:
             num_inference_steps=40,
             generator=generator,
         )
-        return out.frames[0]
+        frames = out.frames[0]
+        if target_resolution not in ("native", "720p"):
+            from theama.inference.config import MODELS
+            from theama.inference.upscale_4k import upscale_wan_frames
+
+            spec = MODELS["ti2v-5b" if self.dev else "t2v-a14b"]
+            frames = upscale_wan_frames(
+                pipe,
+                spec,
+                frames,
+                prompt,
+                target=target_resolution,
+                negative_prompt=negative_prompt,
+                seed=seed if seed is not None else 42,
+            )
+        return frames

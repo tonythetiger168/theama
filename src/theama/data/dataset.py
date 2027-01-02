@@ -38,7 +38,28 @@ from torch.utils.data import Dataset
 
 from theama.data.decode import decode_audio, decode_video
 
-FORBIDDEN_SOURCES = ("minimax", "hailuo", "h3-", "ltx", "lightricks")
+FORBIDDEN_SOURCES = (
+    "minimax",
+    "hailuo",
+    "h3-",
+    "ltx",
+    "lightricks",
+    "seedance",
+    "hyperflow",
+    "stable-audio",
+    "sa_audio_vae",
+    "fish-speech",
+    "f5-tts",
+    "xtts",
+    "chattts",
+    "kling",
+    "runway",
+    "sora",
+    "veo",
+    "magi-2-flagship",
+    "flux-dev",
+    "qwen-image-2.1",
+)
 
 REQUIRED_KEYS = ("video", "audio", "caption", "source")
 

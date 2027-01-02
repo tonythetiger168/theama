@@ -28,7 +28,10 @@ from .mux import HDR_FORMATS, VCODECS, MuxError, _require, probe_mp4
 
 # Canonical ladder, high to low. video_kbps/audio_kbps feed both the
 # encoder (-b:v) and the master-playlist BANDWIDTH declaration.
+# Rungs above the source height are dropped automatically, so 4K masters
+# still emit [2160p, 1080p, 720p, 480p] while 8K masters add 4320p AV1.
 LADDER = (
+    {"name": "4320p", "height": 4320, "vcodec": "av1", "video_kbps": 35000, "audio_kbps": 192},
     {"name": "2160p", "height": 2160, "vcodec": "av1", "video_kbps": 12000, "audio_kbps": 192},
     {"name": "1080p", "height": 1080, "vcodec": "hevc", "video_kbps": 6000, "audio_kbps": 192},
     {"name": "720p", "height": 720, "vcodec": "h264", "video_kbps": 3000, "audio_kbps": 128},
