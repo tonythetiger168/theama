@@ -46,8 +46,10 @@ LTX-2.x Community License：年營收 ≥ $10M 的組織需付費協議；fine-t
 | 元件 | 來源 | 授權 | 備註 |
 |---|---|---|---|
 | Video backbone | Wan 2.2 A14B / TI2V-5B（Alibaba） | Apache-2.0 | 權重使用者自抓，不入庫 |
+| Audio codec | Descript Audio Codec 44.1 kHz（DAC） | MIT | 取代 MAGI-2 Preview 的 `sa_audio_vae.py`（Stable Audio Open 商用受限，嚴禁使用） |
 | Audio DiT 參考實作 | Kandinsky 6.0（Kandinsky Lab） | MIT | 可讀碼對齊 |
-| AV MoE 參考 | MAGI-2-preview（Sand AI） | Apache-2.0 | 可讀碼對齊 |
+| AV MoE 參考 | MAGI-2-preview（Sand AI） | Apache-2.0 | 僅讀推論碼對齊設計；禁用其 `sa_audio_vae.py` 與 Qwen3.5 權重 |
+| 1080p / 2K / 4K 超分 | Theama `TwoStageUpscaler`（in-context regenerate） | Apache-2.0 | 全自研 clean-room，無第三方社區授權超分權重 |
 | 長影片參考 | LongCat-Video（Meituan） | MIT | 策略參考 |
 | 本專案程式碼 | Theama | Apache-2.0 | SPDX header + NOTICE |
 

@@ -85,6 +85,55 @@ def audio_token_time_positions(video_frames: int, audio_t: int, device=None) -> 
     return audio_time_map(video_frames, audio_t).to(device) * (video_frames > 1)
 
 
+def physical_video_time_positions(
+    frames: int,
+    height: int,
+    width: int,
+    *,
+    temporal_stride: int = 4,
+    device=None,
+) -> torch.Tensor:
+    """Physical video-token timestamps in pixel-frame units for a causal 3-D VAE.
+
+    Wan 2.2's causal VAE maps pixel frame 0 -> latent 0 (center 0.0) and pixel
+    frames ``[4j-3, 4j]`` -> latent ``j >= 1`` (center ``4j - (stride-1)/2``).
+    Using pixel-frame units (e.g. ``[0, 120]`` for 5 s @ 24 fps) gives ~4x
+    finer RoPE phase resolution for <40 ms A/V sync than latent-frame units
+    ``[0, 30]`` and eliminates the systematic causal-VAE frame-0 offset.
+    """
+    if min(frames, height, width) < 1 or temporal_stride < 1:
+        raise ValueError("video token grid dims and temporal_stride must be positive")
+    idx = torch.arange(frames, device=device, dtype=torch.float32)
+    centers = torch.where(
+        idx == 0,
+        torch.zeros_like(idx),
+        idx * float(temporal_stride) - 0.5 * float(temporal_stride - 1),
+    )
+    return centers.repeat_interleave(height * width)
+
+
+def physical_audio_time_positions(
+    audio_t: int,
+    *,
+    video_fps: float = 24.0,
+    audio_latent_rate: float = 44100.0 / 512.0,
+    device=None,
+) -> torch.Tensor:
+    """Physical audio-token timestamps in pixel-frame units (``i * fps / rate``).
+
+    Unlike endpoint-stretched ``audio_token_time_positions``, the per-token
+    RoPE step depends only on the codec rate and video fps — never on clip
+    duration or video/audio length mismatch — so Stage 0 (``audio_only``) and
+    Stage 1/2 (joint A/V) share the exact same RoPE frequency scale.
+    """
+    if audio_t < 1:
+        raise ValueError("audio_t must be positive")
+    if video_fps <= 0 or audio_latent_rate <= 0:
+        raise ValueError("video_fps and audio_latent_rate must be positive")
+    step = float(video_fps) / float(audio_latent_rate)
+    return torch.arange(audio_t, device=device, dtype=torch.float32) * step
+
+
 def rope_1d(positions: torch.Tensor, dim: int, theta: float = 10000.0) -> torch.Tensor:
     """Rotary angles ``(L, dim // 2)`` for real-valued (possibly fractional) positions."""
     if dim < 2 or dim % 2:

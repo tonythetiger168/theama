@@ -124,10 +124,10 @@ def test_down_weight_requires_a_drop_flag_and_valid_range(tmp_path):
     with pytest.raises(ValueError, match="at least one --drop-"):
         filter_manifest(_flagged(tmp_path), None,
                         FilterOptions(down_weight=0.25))
-    with pytest.raises(ValueError, match="\(0, 1\]"):
+    with pytest.raises(ValueError, match=r"\(0, 1\]"):
         filter_manifest(_flagged(tmp_path), None,
                         FilterOptions(drop_bgm=True, down_weight=0.0))
-    with pytest.raises(ValueError, match="\(0, 1\]"):
+    with pytest.raises(ValueError, match=r"\(0, 1\]"):
         filter_manifest(_flagged(tmp_path), None,
                         FilterOptions(drop_bgm=True, down_weight=1.5))
 

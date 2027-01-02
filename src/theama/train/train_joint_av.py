@@ -209,6 +209,8 @@ class JointAVTrainer:
             "bridge_lora_alpha": None,
             "bridge_location": "latent_pre_backbone",
             "cfg_dropout": 0.0,
+            "i2va_expand_timesteps": False,
+            "exclude_last_bridge_block": False,
             **(config or {}),
         }
         if self.config["bridge_location"] not in {"latent_pre_backbone", "wan_blocks"}:
@@ -220,8 +222,8 @@ class JointAVTrainer:
         self.set_phase(self.config["phase"])
 
     def set_phase(self, phase: str) -> None:
-        """Freeze Wan always; optimize bridges only or the complete audio stream."""
-        if phase not in {"bridge", "full"}:
+        """Freeze Wan always; optimize audio_only (Stage 0), bridges only, or full audio."""
+        if phase not in {"audio_only", "bridge", "full"}:
             raise ValueError(f"unknown M2 training phase: {phase}")
         self.phase = phase
         self.config["phase"] = phase
@@ -232,7 +234,12 @@ class JointAVTrainer:
             param.requires_grad_(False)
         for param in self.audio.parameters():
             param.requires_grad_(False)
-        if phase == "bridge" and rank > 0:
+        if phase == "audio_only":
+            bridge_ids = {id(p) for p in self.audio.bridges.parameters()}
+            self._trainable_params = [
+                p for p in self.audio.parameters() if id(p) not in bridge_ids
+            ]
+        elif phase == "bridge" and rank > 0:
             inject_lora_into_audio_dit(
                 self.audio, rank=rank, alpha=self.config["bridge_lora_alpha"]
             )
@@ -253,6 +260,9 @@ class JointAVTrainer:
         )
 
     def _condition(self, cond: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+        time_mlp = getattr(self.audio, "time_mlp", None)
+        if time_mlp is not None:
+            return cond + time_mlp(t).to(dtype=cond.dtype)
         emb = sinusoidal_time_embedding(t, cond.shape[-1], float(self.config["time_scale"]))
         return cond + emb.to(dtype=cond.dtype)
 
@@ -314,6 +324,20 @@ class JointAVTrainer:
                 device=device,
             )
         cond = apply_cfg_dropout(cond, drop_mask)
+        # Token-level text conditioning for audio cross-attention (when enabled on AudioDiT)
+        audio_text_tokens = None
+        audio_text_mask = None
+        if getattr(self.audio, "text_dim", None) is not None:
+            if "audio_cond_text" in batch:
+                audio_text_tokens = batch["audio_cond_text"]
+                audio_text_mask = batch.get("audio_text_mask")
+            elif video_cond is not None:
+                audio_text_tokens = video_cond
+                audio_text_mask = batch.get("text_mask")
+            if audio_text_tokens is not None and bool(drop_mask.any()):
+                audio_text_tokens = audio_text_tokens.clone()
+                audio_text_tokens[drop_mask.to(audio_text_tokens.device)] = 0
+
         t_a = logit_normal_sample(
             batch_size,
             mu=float(self.config["mu"]),
@@ -333,55 +357,96 @@ class JointAVTrainer:
         audio_t, audio_target = flow_match_pair(audio, noise_a, t_a)
         video_t, video_target = flow_match_pair(video, noise_v, t_v)
         if task == "i2va":
-            # First latent frame is the clean image condition. The scalar
-            # timestep still describes the noised frames; Wan's per-token
-            # first-frame timestep is not modelled here (adapter contract).
             video_t = torch.cat((video[:, :, :1], video_t[:, :, 1:]), dim=2)
 
-        video_is_5d = video_t.ndim == 5
-        if video_cond is None:
-            video_cond = self._condition(cond, t_v)
-        if self.config["bridge_location"] == "wan_blocks":
-            if not video_is_5d:
-                raise ValueError("wan_blocks bridging requires Wan latents (B,C,F,H,W)")
-            if not hasattr(self.video, "predict_joint_velocity"):
-                raise TypeError("wan_blocks requires a WanVideoAdapter video backbone")
-            video_pred, audio_pred = self.video.predict_joint_velocity(
-                video_t,
-                t_v,
-                video_cond,
-                audio_dit=self.audio,
-                audio_latent=audio_t,
-                audio_cond=self._condition(cond, t_a),
-            )
-        else:
-            bridge_tokens = flatten_video_latents(video_t) if video_is_5d else video_t
+        text_kwargs = (
+            {"text_tokens": audio_text_tokens, "text_mask": audio_text_mask}
+            if audio_text_tokens is not None
+            else {}
+        )
+        use_physical_time = bool(getattr(self.audio, "physical_time_rope", False))
+        if self.phase == "audio_only":
+            a_pos = None
             if getattr(self.audio, "time_rope", False):
-                if not video_is_5d:
-                    raise ValueError(
-                        "time_rope needs Wan latents (B,C,F,H,W) to build the A/V timeline"
-                    )
-                v_pos, a_pos = shared_av_time_positions(
-                    tuple(video_t.shape[2:]), audio_t.shape[1], device=video_t.device
+                frames = video_t.shape[2] if video_t.ndim == 5 else max(audio_t.shape[1], 1)
+                _, a_pos = shared_av_time_positions(
+                    (frames, 1, 1),
+                    audio_t.shape[1],
+                    device=audio_t.device,
+                    physical_time=use_physical_time,
                 )
-                audio_pred, joint_tokens = self.audio(
-                    audio_t, bridge_tokens, self._condition(cond, t_a), v_pos, a_pos
-                )
-            else:
-                audio_pred, joint_tokens = self.audio(
-                    audio_t, bridge_tokens, self._condition(cond, t_a)
-                )
-            joint_video = (
-                unflatten_video_tokens(joint_tokens, tuple(video_t.shape))
-                if video_is_5d
-                else joint_tokens
+            audio_pred = self.audio.forward_audio_only(
+                audio_t, self._condition(cond, t_a), a_pos, **text_kwargs
             )
-            if not hasattr(self.video, "predict_velocity"):
-                raise TypeError("video backbone must implement predict_velocity(tokens, t, cond)")
-            if task == "v2a":
-                video_pred = None  # no video loss: skip the frozen backbone
+            video_pred = None
+        else:
+            video_is_5d = video_t.ndim == 5
+            if video_cond is None:
+                video_cond = self._condition(cond, t_v)
+            first_frame_clean = bool(
+                task == "i2va" and self.config.get("i2va_expand_timesteps", False)
+            )
+            exclude_last = bool(self.config.get("exclude_last_bridge_block", False))
+            if self.config["bridge_location"] == "wan_blocks":
+                if not video_is_5d:
+                    raise ValueError("wan_blocks bridging requires Wan latents (B,C,F,H,W)")
+                if not hasattr(self.video, "predict_joint_velocity"):
+                    raise TypeError("wan_blocks requires a WanVideoAdapter video backbone")
+                extra_kw = {}
+                if first_frame_clean:
+                    extra_kw["first_frame_clean"] = True
+                if exclude_last:
+                    extra_kw["exclude_last_bridge_block"] = True
+                if audio_text_tokens is not None:
+                    extra_kw["audio_text_tokens"] = audio_text_tokens
+                    extra_kw["audio_text_mask"] = audio_text_mask
+                video_pred, audio_pred = self.video.predict_joint_velocity(
+                    video_t,
+                    t_v,
+                    video_cond,
+                    audio_dit=self.audio,
+                    audio_latent=audio_t,
+                    audio_cond=self._condition(cond, t_a),
+                    **extra_kw,
+                )
             else:
-                video_pred = self.video.predict_velocity(joint_video, t_v, video_cond)
+                bridge_tokens = flatten_video_latents(video_t) if video_is_5d else video_t
+                if getattr(self.audio, "time_rope", False):
+                    if not video_is_5d:
+                        raise ValueError(
+                            "time_rope needs Wan latents (B,C,F,H,W) to build the A/V timeline"
+                        )
+                    v_pos, a_pos = shared_av_time_positions(
+                        tuple(video_t.shape[2:]),
+                        audio_t.shape[1],
+                        device=video_t.device,
+                        physical_time=use_physical_time,
+                    )
+                    audio_pred, joint_tokens = self.audio(
+                        audio_t, bridge_tokens, self._condition(cond, t_a), v_pos, a_pos,
+                        **text_kwargs,
+                    )
+                else:
+                    audio_pred, joint_tokens = self.audio(
+                        audio_t, bridge_tokens, self._condition(cond, t_a), **text_kwargs
+                    )
+                joint_video = (
+                    unflatten_video_tokens(joint_tokens, tuple(video_t.shape))
+                    if video_is_5d
+                    else joint_tokens
+                )
+                if not hasattr(self.video, "predict_velocity"):
+                    raise TypeError(
+                        "video backbone must implement predict_velocity(tokens, t, cond)"
+                    )
+                if task == "v2a":
+                    video_pred = None  # no video loss: skip the frozen backbone
+                elif first_frame_clean:
+                    video_pred = self.video.predict_velocity(
+                        joint_video, t_v, video_cond, first_frame_clean=True
+                    )
+                else:
+                    video_pred = self.video.predict_velocity(joint_video, t_v, video_cond)
         row_weight = batch.get("weight")
         if row_weight is not None:
             if not torch.is_tensor(row_weight) or row_weight.ndim != 1 \
