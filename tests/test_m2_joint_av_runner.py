@@ -102,12 +102,17 @@ def test_yaml_config_maps_to_runner_builders():
         # latent-grid path keeps raw VAE-latent keys/values (issue #4 fix is
         # wan_blocks-only); yaml sets True when bridge_location = wan_blocks
         "norm_video_kv": False,
-        # MAGI-2-style alignment options are opt-in
-        "time_rope": False, "qk_norm": False,
+        "time_rope": True, "qk_norm": True,
+        "physical_time_rope": True, "block_qk_norm": True,
+        "zero_init_bridge": True, "norm_audio_kv": True,
+        "adaln_zero": True, "use_time_mlp": True,
+        "text_dim": 4096, "bridge_inner_dim": 256,
     }
     train = trainer_config(cfg)
     assert train["phase"] == "bridge" and train["bridge_location"] == "latent_pre_backbone"
     assert train["bridge_lora_rank"] == 8 and train["lr"] == 0.0001
+    assert train["i2va_expand_timesteps"] is True
+    assert train["exclude_last_bridge_block"] is True
     assert text_dim_from_config(cfg) == 4096
 
 

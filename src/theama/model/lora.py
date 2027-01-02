@@ -12,8 +12,10 @@ Design notes:
 - Targets are the ``out_proj`` projections of both cross-attentions
   (``v2a`` / ``a2v``) in every bridge — the fused ``in_proj_weight`` of
   ``nn.MultiheadAttention`` is left dense and frozen.
-- ``lora_b`` is zero-initialized, so injection is an exact identity at step 0
-  (verified by tests): warmup starts from the un-bridged model behaviour.
+- ``lora_b`` is zero-initialized, so LoRA injection is an exact identity
+  relative to the base bridge at step 0 (verified by tests). Pair with
+  ``AudioDiT(..., zero_init_bridge=True)`` so the base bridge itself starts at
+  zero and warmup starts from the un-bridged Wan behaviour.
 - Scaling follows the LoRA convention ``alpha / rank``.
 """
 

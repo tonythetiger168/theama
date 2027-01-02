@@ -74,7 +74,7 @@ class JointAVRunnerError(RuntimeError):
 
 def audio_dit_kwargs(audio_cfg: dict) -> dict:
     """Map the ``model.audio`` YAML section onto ``AudioDiT`` kwargs."""
-    return {
+    out = {
         "dim": int(audio_cfg["dim"]),
         "layers": int(audio_cfg["layers"]),
         "heads": int(audio_cfg["heads"]),
@@ -89,6 +89,16 @@ def audio_dit_kwargs(audio_cfg: dict) -> dict:
         "time_rope": bool(audio_cfg.get("time_rope", False)),
         "qk_norm": bool(audio_cfg.get("qk_norm", False)),
     }
+    for key in (
+        "zero_init_bridge", "norm_audio_kv", "adaln_zero", "use_time_mlp",
+        "block_qk_norm", "physical_time_rope",
+    ):
+        if key in audio_cfg:
+            out[key] = bool(audio_cfg[key])
+    for key in ("text_dim", "bridge_inner_dim"):
+        if audio_cfg.get(key) is not None:
+            out[key] = int(audio_cfg[key])
+    return out
 
 
 def trainer_config(cfg: dict) -> dict:
@@ -113,8 +123,8 @@ def build_cond_pooler(audio_dit: AudioDiT, text_dim: int) -> nn.Linear:
 
     Must be called *before* ``JointAVTrainer`` construction so phase handling
     freezes it during bridge warmup and trains it (via ``audio.parameters()``)
-    in the full phase. The projection rides the audio ``state_dict``, so
-    checkpoints cover it with no extra payload.
+    in the audio_only and full phases. The projection rides the audio
+    ``state_dict``, so checkpoints cover it with no extra payload.
     """
     if hasattr(audio_dit, "cond_pooler"):
         raise JointAVRunnerError("audio DiT already has a cond_pooler attached")
@@ -131,7 +141,7 @@ def normalize_task_mix(spec: dict | None) -> dict[str, dict[str, float]] | None:
 
     Accepted forms (``None`` keeps single-task T2VA training)::
 
-        task_mix: {t2va: 0.2, i2va: 0.2, v2a: 0.6}          # both phases
+        task_mix: {t2va: 0.2, i2va: 0.2, v2a: 0.6}          # all phases
         task_mix:
           bridge: {v2a: 0.8, t2va: 0.2}                      # per phase;
           full:   {t2va: 0.4, i2va: 0.3, v2a: 0.3}           # missing = t2va
@@ -163,10 +173,11 @@ def normalize_task_mix(spec: dict | None) -> dict[str, dict[str, float]] | None:
             raise JointAVRunnerError(f"task_mix{where} weights must sum to > 0")
         return {task: out[task] / total for task in TASKS if out.get(task, 0.0) > 0.0}
 
-    if set(spec) <= {"bridge", "full"}:
+    if set(spec) <= {"audio_only", "bridge", "full"}:
+        out_phases = ("audio_only", "bridge", "full") if "audio_only" in spec else ("bridge", "full")
         return {
             phase: _one(spec[phase], f".{phase}") if phase in spec else {"t2va": 1.0}
-            for phase in ("bridge", "full")
+            for phase in out_phases
         }
     mix = _one(spec, "")
     return {"bridge": mix, "full": dict(mix)}
@@ -297,7 +308,8 @@ class RunnerConfig:
 
     out_dir: str
     max_steps: int = 1000
-    bridge_steps: int | None = None  # None = never leave the config phase
+    audio_only_steps: int | None = None  # None = no audio_only -> bridge switch
+    bridge_steps: int | None = None  # None = never leave the bridge phase
     log_every: int = 10
     save_every: int = 100
     device: str = "cpu"
@@ -417,6 +429,13 @@ class JointAVRunner:
         task_counts: dict[str, int] = {}
         for step in range(start_step, cfg.max_steps):
             if (
+                cfg.audio_only_steps is not None
+                and step == cfg.audio_only_steps
+                and self.trainer.phase == "audio_only"
+            ):
+                self.trainer.set_phase("bridge")
+                self._log({"event": "phase_switch", "step": step, "phase": "bridge"})
+            if (
                 cfg.bridge_steps is not None
                 and step == cfg.bridge_steps
                 and self.trainer.phase == "bridge"
@@ -427,7 +446,7 @@ class JointAVRunner:
             self._add_cond(batch)
             if self.task_mix is not None:
                 batch["task"] = sample_task(
-                    self.task_mix[self.trainer.phase], step, cfg.task_seed
+                    self.task_mix.get(self.trainer.phase, {"t2va": 1.0}), step, cfg.task_seed
                 )
             task = batch.get("task", "t2va")
             task_counts[task] = task_counts.get(task, 0) + 1

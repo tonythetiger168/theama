@@ -9,6 +9,16 @@ model:
     video_dim: 16  # active A14B VAE latent channels; use 48 for the TI2V-5B dev path
     bridge_every: 3
     latent_dim: 2048  # direct mid+side DAC tokens (2 * 1024), no learned compressor
+    zero_init_bridge: true  # exact step-0 identity on frozen Wan
+    norm_audio_kv: true  # stabilize a2v K/V against audio residual growth
+    adaln_zero: true  # DiT adaLN-Zero blocks + final adaLN-norm + zero-init out
+    use_time_mlp: true  # 2-layer SiLU MLP timestep embedder
+    text_dim: 4096  # token-level umT5 text cross-attention for dialogue fidelity
+    bridge_inner_dim: 256  # avoids head_dim=1/3 collapse on latent-grid path
+    time_rope: true  # MAGI-2-style shared A/V timeline RoPE
+    physical_time_rope: true  # physical pixel-frame timestamps aligned to causal VAE centers
+    qk_norm: true  # per-modality per-head QK RMSNorm in bridges
+    block_qk_norm: true  # QK RMSNorm in AudioDiT self-attention blocks
   video:
     adapter: t2v-a14b
     dev_adapter: ti2v-5b
@@ -22,7 +32,7 @@ model:
     # wan_blocks also requires audio.norm_video_kv: true (un-normalised Wan hidden states, issue #4)
     frozen: true
 training:
-  phase: bridge  # bridge warmup first; set_phase("full") for full-audio FT
+  phase: bridge  # Stage 0: audio_only pretrain -> bridge warmup -> full-audio FT
   bridge_lora_rank: 8  # bridge warmup trains low-rank residuals only; 0 = dense warmup
   bridge_lora_alpha: 16
   lr: 0.0001
@@ -34,6 +44,8 @@ training:
   sigma: 1.0
   time_scale: 1000.0
   cfg_dropout: 0.1  # CFG text-cond dropout (null rows) — enables modality-aware CFG at inference
+  i2va_expand_timesteps: true  # per-token TI2V-5B timesteps (frame 0 at t=0)
+  exclude_last_bridge_block: true  # keep at least one Wan block after last a2v bridge
   # Multi-task mix (docs/seedance-lessons.md P0-2). Absent = every step is t2va.
   # Recommended for the first real bridge warmup (V2A trains A/V alignment
   # most cheaply; I2VA uses TI2V first-frame conditioning):

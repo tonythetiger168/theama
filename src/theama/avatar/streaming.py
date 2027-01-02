@@ -27,17 +27,38 @@ class StreamConfig:
     chunk_frames: int = 5          # frames denoised per step (block-causal)
     kv_window_frames: int = 60     # rolling KV cache horizon
     replay_anchor_every: int = 50  # frames between replay-anchor refreshes
+    output_width: int | None = None   # optional clean-room upscale target (e.g. 1920)
+    output_height: int | None = None  # optional clean-room upscale target (e.g. 1088 -> crop 1080)
+
+    @classmethod
+    def preset_1080p(cls) -> "StreamConfig":
+        """720p real-time generation + clean-room Apache-2.0 1080p upscale target."""
+        return cls(width=1280, height=720, output_width=1920, output_height=1088)
 
 
 class StreamingAvatarSession:
     """Continuous interactive session. Skeleton — lands in M6b."""
 
-    def __init__(self, backbone, identity_bank, config: StreamConfig | None = None):
-        self.backbone = backbone          # Wan-Animate derived causal DiT
+    def __init__(
+        self,
+        backbone,
+        identity_bank,
+        config: StreamConfig | None = None,
+        *,
+        upscaler=None,
+    ):
+        self.backbone = backbone          # Wan-Animate derived causal DiT (Apache-2.0)
         self.identities = identity_bank   # IdentityBank, hot-swappable
         self.config = config or StreamConfig()
+        self.upscaler = upscaler          # optional TwoStageUpscaler(STAGES_1080P)
         self._kv_cache: deque = deque(maxlen=self.config.kv_window_frames)
         self._frame_count = 0
+
+    def upscale_chunk(self, video_latents, cond, **upscale_kwargs):
+        """Upscale a generated 720p latent chunk to 1080p via the attached clean-room upscaler."""
+        if self.upscaler is None:
+            return video_latents
+        return self.upscaler.upscale(video_latents, cond, **upscale_kwargs)
 
     def push_audio(self, audio_chunk) -> None:
         """Feed an incoming audio chunk (voice input) into the session."""

@@ -74,10 +74,11 @@ bridge 完全沒有時間位置資訊。**
   才能凍結 Wan、單卡訓練（見 PR #8）。
 - **音訊重採樣到 25 Hz**：MAGI-2 為了整數比例重採樣音訊。我們用 DAC 86.13 Hz，
   頭尾對齊的映射不需要整數比例；若之後發現對齊誤差，再考慮依秒數計算位置。
-- **分模態 CFG（5.0／7.0）**：訓練端已有 audio CFG dropout；推論端還沒有
-  joint A/V sampler，等 sampler 寫好時再加分開的 video／audio guidance scale。
-- **文字放在負時間**：我們的文字走 Wan cross-attention 與 adaLN，不進 bridge。
-- **Stable Audio Open VAE、Qwen3.5 text encoder**：授權未核對，不使用。
+- **分模態 CFG（5.0／7.0）**：**已落地**（`src/theama/inference/joint_av_sampler.py` `JointAVSampler`，獨立 `video_guidance_scale` / `audio_guidance_scale`）。
+- **每 token 擴散時間（i2va 首幀 t=0）**：**已落地**（`wan_adapter.expand_i2v_timestep`，`configs/m2_joint_av*.yaml` 預設開啟 `i2va_expand_timesteps: true`）。
+- **物理時間軸 RoPE + AudioDiTBlock self-attn QK-norm**：**已落地**（`rope3d.physical_video_time_positions` / `physical_audio_time_positions` 與 `block_qk_norm: true`，解決 86.13 Hz DAC 壓縮在 `[0, 30]` 時的 14.5× 步長壓縮與 Stage 0→1 頻率斷層）。
+- **文字放在負時間**：我們的文字改走 token 級 `AudioDiTBlock.text_attn`（`text_dim=4096`）與 Wan cross-attention，不進 bridge。
+- **Stable Audio Open VAE、Qwen3.5 text encoder**：商用授權紅線，嚴禁使用（音訊改用 MIT DAC 44.1 kHz + `AudioLatentStats` 正規化）。
 
 ## GPU A/B 結果（2026-11-30，A40，約 $0.05）
 
@@ -95,10 +96,8 @@ pod 已刪除。詳見 `docs/status.md`「RunPod run 2026-11-30」。
 - 三組之間的 loss 差異**不能比較**：smoke 沒固定全域亂數，各組抽到的擴散時間不同。
   已在 PR #9 修正（`run_wan_smoke` 會 seed 全域 RNG），並加回歸測試。
 
-## 下一步（給 Kimi／下個 session）
+## 下一步
 
 1. ~~GPU A/B~~：2026-11-30 完成（見上）。
-2. 真資料 bridge-warmup 時用 `time_rope=True`（必要，否則 bridge 不知道時間），
-   `qk_norm` 可一起開；`qk_norm` 的 scale 要在 full phase 才會被訓練。
-3. AV-sync < 40 ms 要在真資料訓練後量測。
-4. 寫 joint A/V sampler 時加入分模態 CFG。
+2. ~~分模態 CFG / per-token i2va timestep / 物理時間軸 RoPE / self-attn QK-norm~~：已全部落地並於 `configs/m2_joint_av*.yaml` 啟用。
+3. 真資料訓練（Stage 0 `audio_only` → `bridge` warmup → `full`）後量測 AV-sync < 40 ms。
