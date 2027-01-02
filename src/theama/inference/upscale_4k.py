@@ -42,6 +42,7 @@ __all__ = [
     "tiled_velocity_predict",
     "regenerate_latents",
     "TwoStageUpscaler",
+    "upscale_wan_frames",
 ]
 
 
@@ -329,6 +330,141 @@ class TwoStageUpscaler:
         prompt_or_cond: torch.Tensor,
         **upscale_kwargs,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Upscale video latents to 1080p/2K/4K while keeping the paired audio track bit-exact."""
+        """Upscale video latents to 1080p/2K/4K/8K while keeping the paired audio track bit-exact."""
         upscaled_video = self.upscale(video_latents, prompt_or_cond, **upscale_kwargs)
         return upscaled_video, audio_track
+
+
+def _frames_to_vae_tensor(frames, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    """Convert PIL/numpy/tensor frames ``(T, H, W, 3)`` into VAE input ``(1, 3, T, H, W)`` in [-1, 1]."""
+    import numpy as np
+
+    if torch.is_tensor(frames):
+        arr = frames.detach().cpu().float()
+        if arr.max() > 1.5:
+            arr = arr / 255.0
+        if arr.ndim == 4 and arr.shape[-1] == 3:
+            arr = arr.permute(3, 0, 1, 2).unsqueeze(0)
+        elif arr.ndim == 5:
+            pass
+        else:
+            raise ValueError(f"unsupported frames tensor shape: {tuple(arr.shape)}")
+        return (arr * 2.0 - 1.0).to(device=device, dtype=dtype)
+
+    np_frames = []
+    for f in frames:
+        a = np.asarray(f, dtype=np.float32)
+        if a.max() > 1.5:
+            a = a / 255.0
+        np_frames.append(a)
+    stacked = np.stack(np_frames, axis=0)  # (T, H, W, 3)
+    tensor = torch.from_numpy(stacked).permute(3, 0, 1, 2).unsqueeze(0)
+    return (tensor * 2.0 - 1.0).to(device=device, dtype=dtype)
+
+
+def _vae_norm_stats(vae, z: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Read Wan VAE per-channel latents_mean / latents_std if present."""
+    cfg = getattr(vae, "config", None)
+    mean_vals = getattr(cfg, "latents_mean", None)
+    std_vals = getattr(cfg, "latents_std", None)
+    if mean_vals is None or std_vals is None:
+        zeros = torch.zeros((1, z.shape[1], 1, 1, 1), device=z.device, dtype=torch.float32)
+        ones = torch.ones((1, z.shape[1], 1, 1, 1), device=z.device, dtype=torch.float32)
+        return zeros, ones
+    mean = torch.tensor(mean_vals, device=z.device, dtype=torch.float32).view(1, -1, 1, 1, 1)
+    std = torch.tensor(std_vals, device=z.device, dtype=torch.float32).view(1, -1, 1, 1, 1)
+    return mean, std
+
+
+@torch.no_grad()
+def upscale_wan_frames(
+    pipe,
+    spec,
+    frames,
+    prompt: str,
+    *,
+    target: str = "8k",
+    negative_prompt: str = "",
+    num_steps: int = 20,
+    guidance_scale: float | None = None,
+    seed: int = 42,
+    tile_size_latents: int = 64,
+    tile_overlap_latents: int = 16,
+    stages: list[UpscaleStage] | None = None,
+):
+    """Run Wan 2.2 clean-room progressive regeneration from native 720p up to ``1080p|2k|4k|8k``.
+
+    Uses only the loaded Apache-2.0 Wan 2.2 ``pipe.vae`` + ``pipe.transformer``
+    (zero third-party community-license upscaler weights). Automatically enables
+    VAE tiling on 4K/8K targets when supported by ``pipe.vae`` and crops
+    ``1920x1088 -> 1920x1080`` for the ``1080p`` target.
+    """
+    from theama.model.wan_adapter import WanVideoAdapter, get_wan_adapter_spec
+
+    target_key = str(target).strip().lower()
+    active_stages = stages if stages is not None else stages_for_target(target_key)
+    adapter_spec = get_wan_adapter_spec(spec.name)
+    adapter = WanVideoAdapter(pipe.transformer, adapter_spec)
+
+    vae = pipe.vae
+    if any(s.tiled for s in active_stages) and hasattr(vae, "enable_tiling"):
+        vae.enable_tiling()
+
+    vae_param = next(vae.parameters(), None)
+    vae_device = vae_param.device if vae_param is not None else torch.device("cpu")
+    vae_dtype = vae_param.dtype if vae_param is not None else torch.float32
+    tr_param = next(pipe.transformer.parameters(), None)
+    tr_device = tr_param.device if tr_param is not None else vae_device
+    tr_dtype = tr_param.dtype if tr_param is not None else torch.float32
+
+    video_in = _frames_to_vae_tensor(frames, device=vae_device, dtype=vae_dtype)
+    encoded = vae.encode(video_in)
+    latents = encoded.latent_dist.mean if hasattr(encoded, "latent_dist") else encoded[0]
+    mean, std = _vae_norm_stats(vae, latents)
+    latents = ((latents.float() - mean) / std).to(device=tr_device, dtype=tr_dtype)
+
+    if hasattr(pipe, "encode_prompt"):
+        enc_out = pipe.encode_prompt(
+            prompt=prompt,
+            negative_prompt=negative_prompt or None,
+            do_classifier_free_guidance=True,
+            device=tr_device,
+            dtype=tr_dtype,
+        )
+        cond, uncond = enc_out[0], enc_out[1]
+    else:
+        cond = torch.zeros((1, 1, adapter_spec.text_dim), device=tr_device, dtype=tr_dtype)
+        uncond = torch.zeros_like(cond)
+
+    g_scale = float(guidance_scale if guidance_scale is not None else getattr(spec, "guidance_scale", 3.0))
+    flow_shift = float(getattr(spec, "flow_shift", 5.0))
+    gen = torch.Generator(device=tr_device).manual_seed(int(seed))
+
+    upscaler = TwoStageUpscaler(adapter, stages=active_stages)
+    up_latents = upscaler.upscale(
+        latents,
+        cond,
+        num_steps=num_steps,
+        flow_shift=flow_shift,
+        guidance_scale=g_scale,
+        uncond=uncond,
+        tile_size_latents=tile_size_latents,
+        tile_overlap_latents=tile_overlap_latents,
+        generator=gen,
+    )
+
+    mean_v, std_v = _vae_norm_stats(vae, up_latents.to(device=vae_device))
+    denorm = (up_latents.to(device=vae_device).float() * std_v + mean_v).to(dtype=vae_dtype)
+    decoded = vae.decode(denorm)
+    pixels = decoded.sample if hasattr(decoded, "sample") else decoded[0]
+    # (1, 3, T, H, W) in [-1, 1] -> (T, H, W, 3) uint8
+    out_frames = (
+        ((pixels[0].float().clamp(-1.0, 1.0) + 1.0) * 127.5)
+        .round()
+        .to(dtype=torch.uint8)
+        .permute(1, 2, 3, 0)
+        .cpu()
+    )
+    if target_key == "1080p" and out_frames.shape[1] > 1080:
+        out_frames = crop_to_1080p(out_frames, target_height=1080)
+    return out_frames.numpy()

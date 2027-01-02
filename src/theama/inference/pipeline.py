@@ -27,6 +27,13 @@ def main() -> int:
     ap.add_argument("--image", default=None, help="conditioning frame -> I2V mode")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-offload", action="store_true")
+    ap.add_argument(
+        "--resolution",
+        default="native",
+        choices=("native", "720p", "1080p", "2k", "4k", "8k"),
+        help="output target: native/720p or clean-room Wan 2.2 progressive 1080p->2k->4k->8k",
+    )
+    ap.add_argument("--audio", default=None, help="optional 44.1kHz WAV track to mux")
     args = ap.parse_args()
 
     spec = MODELS[args.model]
@@ -45,11 +52,21 @@ def main() -> int:
         frames = generate_frames(pipe, spec, args.prompt,
                                  seed=args.seed, num_frames=num_frames)
 
+    if args.resolution not in ("native", "720p"):
+        from theama.inference.upscale_4k import upscale_wan_frames
+
+        frames = upscale_wan_frames(
+            pipe, spec, frames, args.prompt, target=args.resolution, seed=args.seed
+        )
+
     from theama.inference.t2v import save_frames
 
     with tempfile.TemporaryDirectory() as tmp:
         save_frames(frames, tmp)
-        mux_mp4(tmp, args.out, fps=spec.fps)
+        if args.audio:
+            mux_mp4(tmp, args.out, fps=spec.fps, audio_wav=args.audio)
+        else:
+            mux_mp4(tmp, args.out, fps=spec.fps)
     info = probe_mp4(args.out)
     print(f"wrote {args.out}: {info['width']}x{info['height']} "
           f"{info['duration']:.2f}s @ {info['fps']:.0f}fps, audio={info['audio_codec']}")
