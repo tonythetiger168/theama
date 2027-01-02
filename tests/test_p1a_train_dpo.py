@@ -107,6 +107,9 @@ def _run(monkeypatch, tmp_path, capsys, pair_lines, extra_args=(),
     ]
     monkeypatch.setattr(sys, "argv", argv)
     calls = _fake_trainer_module(monkeypatch) if fake_trainer else None
+    if fake_trainer:
+        # Exercise the CLI wiring only; never permit real data through this stub.
+        monkeypatch.setattr(td, "_require_real_training_rights", lambda: None)
     code = td.main()
     return code, calls, out_dir
 
@@ -157,6 +160,21 @@ def test_bad_json_lines_reported_in_stderr(monkeypatch, tmp_path, capsys):
     err = capsys.readouterr().err
     assert "no usable pairs" in err
     assert "1 bad JSON line(s)" in err
+
+
+# --------------------------------------------------------- rights gate
+
+
+@pytest.mark.parametrize("approval", [None, False, True])
+def test_usable_cache_cannot_authorize_dpo(monkeypatch, tmp_path, capsys, approval):
+    row = _success_row(tmp_path, 0)
+    if approval is not None:
+        row["training_approved"] = approval
+    # No trainer import is allowed, even when the cache is structurally valid.
+    monkeypatch.setitem(sys.modules, "theama.train.dpo", None)
+    with pytest.raises(SystemExit, match="DPO training is blocked: the training-rights verifier"):
+        _run(monkeypatch, tmp_path, capsys, [row], fake_trainer=False)
+    assert not (tmp_path / "run1").exists()
 
 
 # ------------------------------------------------------------- training

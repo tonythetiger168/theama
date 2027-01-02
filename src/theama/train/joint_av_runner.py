@@ -62,7 +62,7 @@ __all__ = [
     "JointAVRunner",
 ]
 
-CHECKPOINT_FORMAT = 1
+CHECKPOINT_FORMAT = 2
 
 
 class JointAVRunnerError(RuntimeError):
@@ -215,6 +215,13 @@ class StubVideoBackbone(nn.Module):
 # ---- checkpoints -------------------------------------------------------------
 
 
+def _stub_checkpoint_provenance(trainer: JointAVTrainer) -> dict:
+    """The blocked real-data path must not emit or consume checkpoints."""
+    if type(trainer.video) is not StubVideoBackbone:
+        raise JointAVRunnerError("real checkpoint blocked: training-rights provenance not integrated")
+    return {"schema": "training-rights-checkpoint-v1", "status": "stub-unverified"}
+
+
 def save_checkpoint(
     trainer: JointAVTrainer,
     out_dir: str | Path,
@@ -223,6 +230,7 @@ def save_checkpoint(
     tag: str | None = None,
 ) -> Path:
     """Persist trainer state for exact resume; also refreshes ``ckpt_latest.pt``."""
+    provenance = _stub_checkpoint_provenance(trainer)
     if trainer.optimizer is None:
         raise JointAVRunnerError("cannot checkpoint before the optimizer exists")
     out = Path(out_dir)
@@ -230,6 +238,7 @@ def save_checkpoint(
     name = f"ckpt_{tag}_step_{step:06d}.pt" if tag else f"ckpt_step_{step:06d}.pt"
     payload = {
         "format": CHECKPOINT_FORMAT,
+        "rights_provenance": provenance,
         "step": int(step),
         "phase": trainer.phase,
         "trainer_config": dict(trainer.config),
@@ -261,11 +270,12 @@ def load_checkpoint(trainer: JointAVTrainer, path: str | Path) -> int:
     so its ``lora_a``/``lora_b`` keys exist for the strict load, and a
     full-phase checkpoint merges any fresh LoRA back out before loading.
     """
+    expected_provenance = _stub_checkpoint_provenance(trainer)
     payload = torch.load(Path(path), map_location="cpu", weights_only=True)
-    if payload.get("format") != CHECKPOINT_FORMAT:
-        raise JointAVRunnerError(
-            f"unsupported checkpoint format in {path}: {payload.get('format')}"
-        )
+    if type(payload) is not dict or payload.get("format") != CHECKPOINT_FORMAT:
+        raise JointAVRunnerError(f"unsupported checkpoint format in {path}; explicit provenance required")
+    if payload.get("rights_provenance") != expected_provenance:
+        raise JointAVRunnerError("checkpoint training-rights provenance missing or incompatible")
     trainer.set_phase(payload["phase"])
     trainer.audio.load_state_dict(payload["audio_state"])
     trainer.optimizer.load_state_dict(payload["optimizer_state"])
@@ -307,13 +317,26 @@ class RunnerConfig:
     task_seed: int = 0
 
 
+def _require_runner_training_rights(trainer, batches):
+    # Only finite, explicitly synthetic smoke batches are supported until a
+    # trusted verifier binds training rights to the actual cache bytes.
+    # Reject cache-derived metadata even when a DataLoader is materialized.
+    cache_fields = {"index", "caption", "source", "training_evidence_id",
+                    "training_manifest_sha256"}
+    if (type(trainer.video) is not StubVideoBackbone
+            or type(batches) not in (list, tuple) or not batches
+            or any(type(batch) is not dict or cache_fields.intersection(batch)
+                   for batch in batches)):
+        raise JointAVRunnerError("Joint A/V training is blocked: the training-rights verifier is not integrated.")
+
+
 class JointAVRunner:
     """Step loop over joined-latent batches with phase schedule + checkpoints.
 
-    ``batches`` is any iterable of batch dicts — the production DataLoader
-    from :func:`theama.data.joint_latent_loader.build_joint_latent_dataloader`
-    (pass ``cond_pooler=None`` there; pooling happens on-device here) or a
-    plain list of synthetic batches for smoke runs. ``cond`` is computed per
+    Until trusted training-rights integration, ``batches`` must be a
+    nonempty list or tuple of synthetic smoke batch dicts. Production cache
+    DataLoaders and their materialized batches are blocked. This guard does
+    not establish the provenance of arbitrary tensors. ``cond`` is computed per
     step as ``audio.cond_pooler(masked_mean_pool(video_cond, text_mask))`` so
     the pooler trains in the full phase and gradients stay on-device.
     """
@@ -324,6 +347,7 @@ class JointAVRunner:
         batches: Iterable[dict],
         config: RunnerConfig,
     ):
+        _require_runner_training_rights(trainer, batches)
         pooler = getattr(trainer.audio, "cond_pooler", None)
         if pooler is None:
             raise JointAVRunnerError(
@@ -351,6 +375,7 @@ class JointAVRunner:
     def _cycle(self) -> Iterator[dict]:
         while True:
             for batch in self._batches:
+                _require_runner_training_rights(self.trainer, (batch,))
                 yield batch
             self._epoch += 1
 
@@ -394,6 +419,7 @@ class JointAVRunner:
 
     def train(self) -> dict:
         """Run ``max_steps`` optimizer steps (plus resumed steps) and summarize."""
+        _require_runner_training_rights(self.trainer, self._batches)
         cfg = self.config
         start_step = 0
         if cfg.resume:

@@ -65,6 +65,7 @@ class DPOWanTrainer:
     """
 
     def __init__(self, cfg: dict):
+        raise RuntimeError("DPO training is blocked: the training-rights verifier is not integrated.")
         import torch
         from diffusers import WanPipeline
         from peft import LoraConfig, get_peft_model
@@ -156,11 +157,31 @@ class DPOWanTrainer:
         err_ref = velocity_mse(v_ref, v_true)
         return dpo_loss(err_model[0], err_ref[0], err_model[1], err_ref[1], beta)
 
-    def train(self, pairs: list[dict], out_dir: str) -> dict:
-        """Run the DPO loop. pairs: [{prompt, win_latent, lose_latent}, ...]
-        where *_latent are paths to .pt files from scripts/encode_pairs.py.
-        Returns a metrics dict (also written to out_dir/dpo_metrics.json).
+    def _authorized_pair_loss(self, record, rights_context, beta, gen, *, device):
+        """Consume only the conditioning and tensors returned by the verifier.
+
+        CPU-testable wiring; this helper does not authorize starting a trainer.
         """
+        from ..data.dpo_training_rights import DpoRightsContext
+        from ..data.training_rights import TrainingRightsError
+
+        if type(rights_context) is not DpoRightsContext:
+            raise TrainingRightsError("trusted DPO context required")
+        if rights_context.model != self.cfg["base_model"]:
+            raise TrainingRightsError("DPO trainer model does not match grant")
+        pair = rights_context.load_verified(record)
+        x_w = pair.win.to(device)
+        x_l = pair.lose.to(device)
+        embeds = self.encode_prompt([pair.prompt])
+        return self._pair_loss(x_w, x_l, embeds, beta, gen), pair
+
+    def train(self, pairs: list[dict], out_dir: str, *, rights_context=None) -> dict:
+        """Run DPO with host-authorized records once the trust root is integrated.
+
+        The real entry point remains blocked; a caller-supplied context is not
+        sufficient to enable training. Pair paths are not read by the trainer.
+        """
+        raise RuntimeError("DPO training is blocked: the training-rights verifier is not integrated.")
         import json
 
         import torch
@@ -183,10 +204,10 @@ class DPOWanTrainer:
         done = False
         while not done:
             for pair in order:
-                x_w = torch.load(pair["win_latent"], map_location="cuda")
-                x_l = torch.load(pair["lose_latent"], map_location="cuda")
-                embeds = self.encode_prompt([pair["prompt"]])
-                loss = self._pair_loss(x_w, x_l, embeds, beta, gen) / accum
+                loss, _verified = self._authorized_pair_loss(
+                    pair, rights_context, beta, gen, device="cuda"
+                )
+                loss = loss / accum
                 loss.backward()
                 loss_sum += float(loss.detach()) * accum
                 micro += 1

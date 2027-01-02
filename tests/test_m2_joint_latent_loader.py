@@ -5,8 +5,8 @@ Builds real AV/text caches via the production planners with deterministic
 stand-in encoders (small tensors, no ffmpeg/GPU), then exercises the join
 (manifest intersection, model filters, caption-mismatch backstop), dataset
 validation and per-load finiteness checks, collation (stacking, seq_len
-mask, cond pooling), and the money test: a DataLoader batch fed straight
-into JointAVTrainer.train_step.
+mask, cond pooling), and the training boundary: cache-derived batches are
+blocked while the synthetic tensor-only fixture still exercises train_step.
 """
 
 import json
@@ -334,7 +334,7 @@ def test_collate_cond_pooler_receives_masked_pooled_text(caches):
     assert torch.allclose(batch["cond"], expected)
 
 
-# ---- E2E: cache -> DataLoader -> JointAVTrainer.train_step ---------------------
+# ---- E2E: cache -> DataLoader -> blocked trainer boundary + synthetic math -----
 
 
 class _TinyVideoBackbone(torch.nn.Module):
@@ -369,7 +369,16 @@ def test_dataloader_batch_feeds_train_step_end_to_end(caches):
     trainer = JointAVTrainer(
         _TinyVideoBackbone(VID_SHAPE[1]), audio, {"phase": "full", "lr": 1e-3}
     )
-    metrics = trainer.train_step(batch)
+    # The fixture uses deterministic stand-in encoders, not real media. The
+    # actual loader batch must remain blocked until rights integration is ready.
+    with pytest.raises(RuntimeError, match="training-rights verifier"):
+        trainer.train_step(batch)
+    assert not trainer.optimizer.state
+    # Preserve the original numerical regression on these test-only tensors;
+    # this is not a production path or a method of authorizing cache data.
+    synthetic = {k: batch[k] for k in ("audio_latent", "video_tokens", "cond",
+                                       "video_cond", "text_mask")}
+    metrics = trainer.train_step(synthetic)
     assert all(torch.isfinite(torch.tensor(v)) for v in metrics.values())
     assert metrics["loss"] > 0.0
 
@@ -382,5 +391,9 @@ def test_batch_without_cond_pooler_fails_train_step_cleanly(caches):
         AudioDiT(dim=DIM, layers=2, heads=4, video_dim=VID_SHAPE[1],
                  bridge_every=1, latent_dim=AUD_SHAPE[2]),
     )
-    with pytest.raises(KeyError, match="cond"):
+    with pytest.raises(RuntimeError, match="training-rights verifier"):
         trainer.train_step(batch)
+    synthetic = {k: batch[k] for k in ("audio_latent", "video_tokens",
+                                       "video_cond", "text_mask")}
+    with pytest.raises(KeyError, match="cond"):
+        trainer.train_step(synthetic)

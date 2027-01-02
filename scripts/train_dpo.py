@@ -24,6 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 
+def _require_real_training_rights() -> None:
+    # Cache validity is not permission to train on either source asset.
+    raise SystemExit("DPO training is blocked: the training-rights verifier is not integrated.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "configs" / "dpo_ti2v_5b.yaml"))
@@ -59,6 +64,7 @@ def main() -> int:
         print("no usable pairs", file=sys.stderr)
         return 1
 
+    _require_real_training_rights()
     from theama.train.dpo import DPOWanTrainer
 
     trainer = DPOWanTrainer(cfg)
