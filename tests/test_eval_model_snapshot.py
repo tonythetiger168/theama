@@ -72,12 +72,17 @@ class EvalModelSnapshotTests(unittest.TestCase):
 
     def assert_changed_rejected(self, change):
         self.assertEqual(self.run_cli(), 0)
-        before = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        def preserved():
+            return {p.relative_to(self.out): p.read_bytes() for p in self.out.rglob('*')
+                    if p.is_file() and p.name != 'summary.json'}
+        before = preserved()
         change()
-        with self.assertRaises(SystemExit):
-            self.run_cli()
+        self.assertEqual(self.run_cli(), 1)
         self.assertEqual(self.calls, [('load', str(self.model))])
-        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, before)
+        self.assertEqual(preserved(), before)
+        summary = json.loads((self.out / 'summary.json').read_text())
+        self.assertEqual(summary['blocked'], ['case'])
+        self.assertEqual(summary['failed'], ['case'])
 
     def test_identical_snapshot_resumes_without_model_load(self):
         self.assertEqual(self.run_cli(), 0)
@@ -122,9 +127,12 @@ class EvalModelSnapshotTests(unittest.TestCase):
         self.assertRegex(receipt['model_snapshot_sha256'], r'^[0-9a-f]{64}$')
         receipt['model_snapshot_sha256'] = '0' * 64
         (self.out / 'manifest.jsonl').write_text(json.dumps(receipt) + '\n')
-        with self.assertRaises(SystemExit):
-            self.run_cli()
+        before = (self.out / 'manifest.jsonl').read_bytes()
+        self.assertEqual(self.run_cli(), 1)
+        self.assertEqual((self.out / 'manifest.jsonl').read_bytes(), before)
+        self.assertEqual(self.calls, [('load', str(self.model))])
 
 
 if __name__ == '__main__':
     unittest.main()
+

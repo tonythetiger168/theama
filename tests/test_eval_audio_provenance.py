@@ -82,8 +82,12 @@ class AudioProvenanceTest(unittest.TestCase):
 
     def assert_rejected(self, **fields):
         target = self.make_receipt(**fields)
-        with self.assertRaisesRegex(SystemExit, 'Unverified existing output'):
-            self.run_cli()
+        before = (self.out / 'manifest.jsonl').read_bytes()
+        self.assertEqual(self.run_cli(), 1)
+        summary = json.loads((self.out / 'summary.json').read_text())
+        self.assertEqual(summary['blocked'], ['case'])
+        self.assertEqual(summary['failed'], ['case'])
+        self.assertEqual((self.out / 'manifest.jsonl').read_bytes(), before)
         self.assertEqual(target.read_bytes(), b'original')
         self.assertEqual(self.calls, [])
 
@@ -107,3 +111,4 @@ class AudioProvenanceTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

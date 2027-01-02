@@ -63,21 +63,27 @@ class ResumeTest(unittest.TestCase):
                                      ('model', ('--model', 't2v-a14b')),
                                      ('path', ('--model-path', '/new/model'))]:
                     with self.subTest(label=label):
-                        with self.assertRaises(SystemExit):
-                            run(extra)
+                        if label == 'path':
+                            with self.assertRaises(SystemExit):
+                                run(extra)
+                        else:
+                            self.assertEqual(run(extra), 1)
+                            self.assertEqual(json.loads((root / 'summary.json').read_text())['blocked'], ['case'])
+                        self.assertEqual(json.loads(manifest.read_text()), record)
                         self.assertEqual(media.read_bytes(), b'original synthetic clip')
                 eval_set.write_text(json.dumps(dict(row, prompt='changed')) + '\n')
-                with self.assertRaises(SystemExit):
-                    run()
+                self.assertEqual(run(), 1)
+                self.assertEqual(json.loads((root / 'summary.json').read_text())['blocked'], ['case'])
+                self.assertEqual(json.loads(manifest.read_text()), record)
                 eval_set.write_text(json.dumps(row) + '\n')
                 media.write_bytes(b'tampered')
-                with self.assertRaises(SystemExit):
-                    run()
+                self.assertEqual(run(), 1)
+                self.assertEqual(json.loads(manifest.read_text()), record)
                 self.assertEqual(media.read_bytes(), b'tampered')
                 media.write_bytes(b'original synthetic clip')
                 manifest.unlink()
-                with self.assertRaises(SystemExit):
-                    run()
+                self.assertEqual(run(), 1)
+                self.assertFalse(manifest.exists())
                 self.assertEqual(media.read_bytes(), b'original synthetic clip')
                 manifest.write_text(json.dumps(record) + '\n' + json.dumps(record) + '\n')
                 with self.assertRaises(SystemExit):
@@ -86,3 +92,4 @@ class ResumeTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

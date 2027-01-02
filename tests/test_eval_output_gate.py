@@ -49,7 +49,9 @@ class EvalOutputGateTests(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         mod.main()
                     self.assertEqual(calls, ['one'])
-                    self.assertTrue((out / 'one.mp4').exists())
+                    self.assertEqual((out / '.eval-stage' / 'one' / 'media.mp4').read_bytes(), b'synthetic media')
+                    self.assertFalse((out / '.eval-stage' / 'one' / 'receipt.jsonl').exists())
+                    self.assertFalse((out / 'one.mp4').exists())
                     self.assertFalse((out / 'two.mp4').exists())
                     self.assertFalse((out / 'manifest.jsonl').exists())
                 else:
@@ -87,3 +89,4 @@ class EvalOutputGateTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
