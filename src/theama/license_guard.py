@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Self-developed commercial license-free compliance verifier for Theama.
+"""Registry-level license declaration checks, not commercial clearance.
 
-Audits every registered runtime component across the Film, Audio/Speech,
-Avatar, Reward, and Data pipelines to guarantee 100% permissive commercial
-licensing (``Apache-2.0`` or ``MIT``) with zero community-license,
-non-commercial, or closed-platform contamination.
+This checks configured registry labels and forbidden-source keywords only.
+It does not certify actual checkpoint, training data, voice, output, or
+third-party rights. Production acceptance requires independent provenance.
 """
 
 from __future__ import annotations

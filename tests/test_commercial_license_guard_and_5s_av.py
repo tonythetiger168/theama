@@ -65,10 +65,14 @@ def test_5s_av_generator_both_lines_cpu_dry_run(tmp_path):
         check=False,
     )
     assert res.returncode == 0, f"stderr:\n{res.stderr}\nstdout:\n{res.stdout}"
-    assert "THEAMA_5S_AV_TEST_OK" in res.stdout
+    assert "THEAMA_5S_AV_CONTRACT_PASS" in res.stdout
+    assert "THEAMA_5S_AV_TEST_OK" not in res.stdout
 
     report = json.loads((out_dir / "av_5s_report.json").read_text())
     assert report["license_audit"]["ok"] is True
+    assert report["acceptance"] == "CONTRACT_PASS"
+    assert report["production_eligible"] is False
+    assert all(v["fixture"] and not v["production_eligible"] for v in report["lines"].values())
 
     film = report["lines"]["film"]
     assert film["num_frames"] == 121 and film["fps"] == 24
@@ -85,3 +89,28 @@ def test_5s_av_generator_both_lines_cpu_dry_run(tmp_path):
     assert avatar["audio_duration_sec"] >= 5.0
     avatar_wav = Path(avatar["wav_path"])
     assert avatar_wav.is_file()
+
+@pytest.mark.parametrize("line", ["film", "avatar", "both"])
+def test_real_av_refused_without_real_pipeline(tmp_path, line):
+    out = tmp_path / "not_created"
+    res = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/gen_5s_av_test.py"),
+         "--line", line, "--out", str(out)],
+        capture_output=True, text=True, check=False,
+    )
+    assert res.returncode == 2
+    assert "NOT_RUN" in res.stderr
+    assert "THEAMA_5S_AV_TEST_OK" not in res.stdout
+    assert not out.exists()
+
+
+def test_dry_run_refuses_stale_output(tmp_path):
+    previous = tmp_path / "av_5s_report.json"
+    previous.write_text("older evidence")
+    res = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/gen_5s_av_test.py"),
+         "--dry-run", "--out", str(tmp_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert res.returncode == 2
+    assert previous.read_text() == "older evidence"
