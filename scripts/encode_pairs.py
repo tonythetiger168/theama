@@ -121,6 +121,14 @@ def main() -> int:
         for line in pairs_text.splitlines()
         if line.strip()
     ]
+    from theama.reward.media import changed_media
+
+    changed = changed_media(
+        pairs, (("win_video", "win_sha256"), ("lose_video", "lose_sha256"))
+    )
+    if changed:
+        print(f"clips differ from the ones that were paired: {changed}", file=sys.stderr)
+        return 1
     if args.smoke:
         pairs = pairs[:2]
     if args.limit is not None:

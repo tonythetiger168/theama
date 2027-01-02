@@ -23,8 +23,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from theama.reward.human_pairs import unvalidated_rewards, validate_text  # noqa: E402
+from theama.reward.media import changed_media  # noqa: E402
 from theama.reward.pairs import build_pairs, coverage_report  # noqa: E402
 from theama.reward.score_check import validate_scores  # noqa: E402
+from theama.reward.vjepa import TAG_PREFIX  # noqa: E402
 
 
 def main() -> int:
@@ -38,6 +41,18 @@ def main() -> int:
         default=None,
         help="require every score row to come from this reward model "
         "(default: accept any; mixing scorers makes margins meaningless)",
+    )
+    ap.add_argument(
+        "--validation-scores",
+        help="scores of the human-compared clips; required for V-JEPA scores",
+    )
+    ap.add_argument(
+        "--validation-labels",
+        help="labels.jsonl from the comparison page; required for V-JEPA scores",
+    )
+    ap.add_argument(
+        "--validation-manifest",
+        help="compare.manifest.json behind those labels; required for V-JEPA scores",
     )
     args = ap.parse_args()
 
@@ -61,6 +76,35 @@ def main() -> int:
     rows = report["usable_rows"]
     if not rows:
         print("no usable score rows", file=sys.stderr)
+        return 1
+    validation = None
+    if args.validation_scores and args.validation_labels and args.validation_manifest:
+        try:
+            validation = validate_text(
+                Path(args.validation_scores).read_text(encoding="utf-8"),
+                Path(args.validation_labels).read_text(encoding="utf-8"),
+                Path(args.validation_manifest).read_text(encoding="utf-8"),
+            )
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"validation failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        print(f"validation: {json.dumps(validation)}", file=sys.stderr)
+    blocked = unvalidated_rewards(rows, validation, TAG_PREFIX)
+    if blocked:
+        print(
+            f"refusing diagnostic-only scores {blocked}: --validation-scores, "
+            "--validation-labels and --validation-manifest must pass the human-pair "
+            "gate for the same tag",
+            file=sys.stderr,
+        )
+        return 1
+    diagnostic = [r for r in rows if str(r.get("reward", "")).startswith(TAG_PREFIX)]
+    changed = changed_media(
+        [{"video_sha256": None, **r} for r in diagnostic], (("video", "video_sha256"),)
+    )
+    if changed:
+        print(f"clips differ from the ones that were scored, score again: {changed}",
+              file=sys.stderr)
         return 1
     pairs = build_pairs(rows, margin=args.margin, max_pairs_per_prompt=args.max_per_prompt)
     cov = coverage_report(rows, pairs)

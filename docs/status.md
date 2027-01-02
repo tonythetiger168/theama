@@ -266,6 +266,11 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
    against the real model first. Each stage is now fail-fast gated
    (`check_scores.py` / `check_pairs.py` / `check_pair_latents.py`); a bad
    manifest aborts before any GPU burn instead of crashing mid-loop.
+   **2026-12-27 V-JEPA 2.1 scorer** (`docs/vjepa-evaluation.md`): code landed,
+   CPU-tested only, real weights never run. After P1a candidates exist, score
+   them with `score_vjepa.py` on the same pod, have Tony compare ~120 pairs and
+   run `validate_scorer.py`. `make_pref_pairs.py` refuses V-JEPA scores until
+   that passes. GPU time needs Tony's approval.
 4. **M2 internal integration**: the real-weight `wan_blocks` + LoRA smoke ran
    2026-11-26 (issue #4): contract PASSED but flagged a loss-scale red flag
    (audio loss 79.0 / grad norm 94.0, ~40x the external run) traced to raw

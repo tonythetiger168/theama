@@ -20,13 +20,16 @@ class PrefPair:
     lose_video: str
     win_score: float
     lose_score: float
+    # Clip digests, when the scorer recorded them.
+    win_sha256: str | None = None
+    lose_sha256: str | None = None
 
     @property
     def margin(self) -> float:
         return self.win_score - self.lose_score
 
     def as_dict(self) -> dict:
-        return {
+        row = {
             "prompt_id": self.prompt_id,
             "prompt": self.prompt,
             "win_video": self.win_video,
@@ -35,6 +38,9 @@ class PrefPair:
             "lose_score": self.lose_score,
             "margin": self.margin,
         }
+        if self.win_sha256 and self.lose_sha256:
+            row.update(win_sha256=self.win_sha256, lose_sha256=self.lose_sha256)
+        return row
 
 
 def build_pairs(
@@ -73,6 +79,8 @@ def build_pairs(
                     lose_video=worst["video"],
                     win_score=best["overall"],
                     lose_score=worst["overall"],
+                    win_sha256=best.get("video_sha256"),
+                    lose_sha256=worst.get("video_sha256"),
                 )
             )
     return pairs
