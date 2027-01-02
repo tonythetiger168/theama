@@ -227,6 +227,17 @@ reports, `dac/input.wav`, `logs/cpu_tests.log`, `logs/dac_smoke.log`,
 4. pip reported a harmless conflict (`httpcore` wants `h11<0.15`, `h11 0.16.0`
    installed).
 
+## Licensed training-data sourcing (research, 2026-12-17)
+
+`docs/licensed-video-data-sources.md` (Traditional Chinese) compares sources
+for ~1M licensed SFW clips (~2,200 h): Pexels/Pixabay ToS forbid ML scraping
+(need a written grant from Canva); Wikimedia/Internet Archive CC0/PD only,
+mostly SD; scale requires a paid data licence (Shutterstock/Pond5, Getty,
+Storyblocks) or a broker (Troveo, Protege, Defined.ai). It also maps each
+source onto the PR #20 `verify_training_grant` registry and proposes adding
+`CC0-1.0`/`PDM-1.0`, `vendor` and `expires`. Nothing was bought or signed;
+vendor outreach needs Tony's approval.
+
 ## How pods are launched (no secrets here)
 
 - Via the RunPod GraphQL API (`https://api.runpod.io/graphql`) with the
