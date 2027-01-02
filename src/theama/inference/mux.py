@@ -69,6 +69,7 @@ def mux_mp4(
     audio_path=None muxes a silent 44.1kHz stereo AAC track (M1 default).
     vcodec: "h264" (default), "hevc" (4K/8K), "av1" (4K/8K web).
     hdr: None (SDR), "hdr10" or "hlg" (forces 10-bit yuv420p10le).
+    HDR tags describe the input signal; this is not SDR-to-HDR tone mapping.
     Note: preset is passed through to the encoder — x264/x265 take named
     presets, SVT-AV1 takes its 0-13 numeric scale.
     """
@@ -99,6 +100,11 @@ def mux_mp4(
     ]
     if hdr:
         cmd += HDR_FORMATS[hdr]
+        if vcodec == "hevc":
+            # FFmpeg output color flags alone can be dropped by libx265
+            # (observed with FFmpeg 7.1). Explicitly signal the HEVC VUI.
+            transfer = "smpte2084" if hdr == "hdr10" else "arib-std-b67"
+            cmd += ["-x265-params", f"colorprim=bt2020:transfer={transfer}:colormatrix=bt2020nc"]
     cmd += [
         "-c:a", "aac", "-b:a", "192k",
         "-shortest",
