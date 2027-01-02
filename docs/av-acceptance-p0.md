@@ -28,3 +28,14 @@ Inspect original reports and artifacts before recording REAL_VIDEO, REAL_AUDIO
 or REAL_AV. Missing/unverified evidence is NOT_RUN or FAIL, never REAL_AV.
 Use CONTRACT_PASS solely for the dry run. Keep production routes off until
 the real end-to-end evidence and rights review actually pass.
+
+## Offline physical media gate
+
+For each real Film/Avatar artifact, independently obtain the expected digest
+from the private run record and use `python scripts/check_real_av_media.py
+/path/to/output.mp4 --sha256 DIGEST --width 1280 --height 704 --fps 24`
+with the actual approved target dimensions and cadence. It decodes video and
+audio, checks hashes, frame count, duration, resolution and non-silence. Its
+success status is **MEDIA_EVIDENCE_VALIDATED**, not REAL_AV or commercial
+clearance. A synthetic clip can pass a physical check; real checkpoint loads,
+GPU/provenance, rights and semantic sync/content approval remain mandatory.

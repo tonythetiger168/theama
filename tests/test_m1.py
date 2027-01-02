@@ -169,21 +169,22 @@ def test_mux_av1_roundtrip(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_mux_hevc_hdr10_roundtrip(tmp_path):
-    """HDR10: 10-bit pixel format + BT.2020/PQ color tags survive the mux."""
+@pytest.mark.parametrize(("hdr", "transfer"), [("hdr10", "smpte2084"), ("hlg", "arib-std-b67")])
+def test_mux_hevc_hdr10_roundtrip(tmp_path, hdr, transfer):
+    """HDR10/HLG: explicit 10-bit HEVC VUI color tags survive mux and probe."""
     from theama.inference.mux import mux_mp4, probe_mp4
 
     frames_dir = tmp_path / "frames"
     frames_dir.mkdir()
     _write_frames(frames_dir)
     out = tmp_path / "out_hdr10.mp4"
-    mux_mp4(frames_dir, out, fps=24, vcodec="hevc", hdr="hdr10")
+    mux_mp4(frames_dir, out, fps=24, vcodec="hevc", hdr=hdr)
 
     info = probe_mp4(out)
     assert info["video_codec"] == "hevc"
     assert info["pix_fmt"] == "yuv420p10le"
     assert info["color_primaries"] == "bt2020"
-    assert info["color_transfer"] == "smpte2084"
+    assert info["color_transfer"] == transfer
     assert info["color_space"] == "bt2020nc"
     assert info["has_audio"] is True
 
